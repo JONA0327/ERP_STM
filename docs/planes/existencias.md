@@ -1,6 +1,6 @@
 # Plan: Existencias (apertura de inventario)
 
-Requisitos: [especificación](../especificaciones/existencias-apertura.md) (EX1–EX17). Estado: **fases 1 a 3 implementadas** (folios [13](../implementaciones/13-existencias-borrador.md) y [15](../implementaciones/15-existencias-aplicar.md)); fase 4 pendiente de aprobación. No hay inventario real cargado.
+Requisitos: [especificación](../especificaciones/existencias-apertura.md) (EX1–EX17). Estado: **fases 1 a 4 implementadas** (folios [13](../implementaciones/13-existencias-borrador.md) , [15](../implementaciones/15-existencias-aplicar.md) y [16](../implementaciones/16-existencias-consulta.md)); falta el ensayo de carga real. No hay inventario real cargado.
 
 Base: informes de negocio, arquitectura, datos y seguridad (solo lectura) y análisis del archivo de referencia. Sin datos reales: el repositorio es público.
 

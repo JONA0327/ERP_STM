@@ -22,6 +22,7 @@
         .existencias .renglones .detalle { min-width: 20rem; font-size: .85rem; line-height: 1.35; color: #495057; }
     </style>
     <div class="container-fluid existencias">
+        @include('inventario.existencias.pestanas')
         <x-auth.errors />
         @if (session('estado'))
             <div class="alert alert-success" role="status">{{ session('estado') }}</div>

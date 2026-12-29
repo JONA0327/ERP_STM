@@ -617,4 +617,94 @@ class ExistenciasTest extends TestCase
             $rechaza(fn () => $partida(-1));
         }
     }
+
+    public function test_la_consulta_suma_por_producto_y_muestra_cada_partida(): void
+    {
+        $this->producto('A-1');
+        $this->producto('B-2', ['usa_pedimento' => true]);
+        $this->aplicada([
+            $this->fila(['lote' => 'EMB-1', 'cantidad' => 2, 'costo_mxn' => 100]),
+            $this->fila(['lote' => 'EMB-2', 'cantidad' => 3, 'costo_mxn' => 50, 'reservado' => 'Si']),
+            $this->fila(['no_parte' => 'B-2', 'cantidad' => 7, 'lote' => 'EMB-3']),
+            $this->fila(['no_parte' => 'SIN-ALTA', 'cantidad' => 9]),
+        ]);
+
+        $this->get(self::URL.'/consulta')->assertOk()
+            ->assertSeeInOrder(['A-1', 'Pieza A-1', '350.00', 'B-2'])
+            ->assertSee('703.50')
+            ->assertSee('1,053.50')
+            ->assertSee('1 renglón del inventario inicial todavía no está sumado')
+            ->assertDontSee('SIN-ALTA');
+
+        $id = Producto::where('no_parte', 'A-1')->value('id');
+        $this->get(self::URL."/consulta?producto=$id")->assertOk()
+            ->assertSee(['EMB-1', 'EMB-2', 'Inventario inicial', '15/03/2024', '31/01/2026', 'Reservada'])
+            ->assertDontSee('EMB-3');
+
+        $this->get(self::URL.'/consulta?q=b-2')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
+        // B-2 usa pedimento y no lo trae.
+        $this->get(self::URL.'/consulta?pendientes=1')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
+        // Con el alta hecha, el renglón sigue sin sumar y el aviso se mantiene.
+        $this->producto('SIN-ALTA');
+        $this->get(self::URL.'/consulta')->assertSee('1 renglón del inventario inicial todavía no está sumado');
+        $this->get(self::URL.'/consulta?origen=RECEPCION_OC')->assertSee('No hay existencias');
+        $this->get(self::URL.'/consulta?origen[]=x&q[]=y&producto=abc')->assertOk();
+    }
+
+    public function test_la_consulta_exige_permiso_y_oculta_los_costos(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila(['cantidad' => 2, 'costo_mxn' => 0]), $this->fila(['cantidad' => 1, 'costo_mxn' => 4321])]);
+        $id = Producto::value('id');
+
+        $this->actingAs($this->con('existencias.ver'));
+        $this->get(self::URL.'/consulta')->assertForbidden();
+
+        $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
+        // Sin nada que hacer en el inventario inicial, la entrada lleva directo a la consulta.
+        $this->get(self::URL)->assertRedirect(self::URL.'/consulta');
+
+        foreach (['', "?producto=$id"] as $query) {
+            $this->get(self::URL."/consulta$query")->assertOk()
+                ->assertSee('A-1')
+                ->assertDontSee('MXN')->assertDontSee('4,321')->assertDontSee('costo');
+        }
+
+        // Sin permiso sobre el inventario inicial no se ve de qué carga salió.
+        $this->get(self::URL."/consulta?producto=$id")->assertDontSee('existencias.xlsx')->assertDontSee('Carga')->assertDontSee('Corte ');
+        // Pedir por id un producto sin existencias no muestra el catálogo.
+        $otro = $this->producto('OCULTO-9')->id;
+        $this->get(self::URL."/consulta?producto=$otro")->assertDontSee('OCULTO-9');
+
+        // El filtro de pendientes no delata cuáles tienen costo en cero.
+        $this->get(self::URL.'/consulta?pendientes=1')->assertSee('No hay existencias');
+    }
+
+    public function test_lo_revertido_no_aparece_en_la_consulta(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila()]);
+        $this->paso('revertir', ['motivo' => 'prueba', 'revision' => AplicarApertura::marca(Apertura::sole())]);
+
+        $this->get(self::URL.'/consulta')->assertSee('No hay existencias')->assertDontSee('Pieza A-1');
+    }
+
+    public function test_la_consulta_suma_origenes_y_dice_que_le_falta_a_cada_partida(): void
+    {
+        $id = $this->producto('A-1', ['usa_lote' => true])->id;
+        // Un lote capturado que empieza con INI- no es el generado.
+        $this->aplicada([$this->fila(['lote' => 'INI-2025-A', 'cantidad' => 2, 'costo_mxn' => 100])]);
+        DB::table('inventario_partidas')->insert([
+            'producto_id' => $id, 'origen' => 'COMPRA_DIRECTA', 'lote' => 'INI-20260131-00099',
+            'cantidad_original' => 5, 'cantidad_disponible' => 5,
+        ]);
+
+        $this->get(self::URL.'/consulta')->assertSeeInOrder(['7', 'piezas', '200.00', '5 piezas sin costo']);
+        $this->get(self::URL."/consulta?producto=$id")->assertSee('Falta: fecha de aduana, lote, costo');
+        $this->get(self::URL."/consulta?producto=$id&origen=COMPRA_DIRECTA")->assertSee('INI-20260131-00099')->assertDontSee('INI-2025-A');
+        $this->get(self::URL."/consulta?producto=$id&origen=INVENTARIO_INICIAL")->assertSee('INI-2025-A')->assertDontSee('Falta:');
+
+        $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
+        $this->get(self::URL."/consulta?producto=$id")->assertSee('Falta: fecha de aduana, lote')->assertDontSee('costo');
+    }
 }

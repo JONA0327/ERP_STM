@@ -25,8 +25,17 @@ class ExistenciasController extends Controller
 {
     private const POR_PAGINA = 100;
 
-    public function index(Request $request, ImportarApertura $importar, AplicarApertura $aplicar): View
+    private const ORIGENES = ['INVENTARIO_INICIAL' => 'Inventario inicial', 'RECEPCION_OC' => 'Recepción de orden de compra', 'COMPRA_DIRECTA' => 'Compra directa'];
+
+    public function index(Request $request, ImportarApertura $importar, AplicarApertura $aplicar): View|RedirectResponse
     {
+        // Sin nada que hacer en el inventario inicial, lo útil es la consulta.
+        $usuario = $request->user();
+
+        if ($usuario->cannot('inventario.apertura.consultar') && $usuario->cannot('inventario.apertura.cargar') && $usuario->can('inventario.existencias.consultar')) {
+            return to_route('inventario.existencias.consulta');
+        }
+
         $apertura = $request->user()->can('inventario.apertura.consultar') ? Apertura::with('cargadaPor')->latest('id')->first() : null;
         $resultado = $apertura ? $importar->analizar($apertura) : [];
         $ver = $request->query('ver');
@@ -49,6 +58,62 @@ class ExistenciasController extends Controller
             'filas' => new LengthAwarePaginator(array_slice($filtradas, ($pagina - 1) * self::POR_PAGINA, self::POR_PAGINA), count($filtradas), self::POR_PAGINA, $pagina, [
                 'path' => $request->url(), 'query' => array_filter(['ver' => $ver]),
             ]),
+        ]);
+    }
+
+    /** Lo que hay hoy, sumando partidas: por producto, o las partidas de uno. Solo lectura. */
+    public function consulta(Request $request, ImportarApertura $importar): View
+    {
+        $texto = fn (string $campo) => is_string($request->query($campo)) ? trim($request->query($campo)) : '';
+        $filtros = ['q' => $texto('q'), 'origen' => array_key_exists($texto('origen'), self::ORIGENES) ? $texto('origen') : '', 'pendientes' => $texto('pendientes') === '1' ? '1' : ''];
+        $costos = $request->user()->can('inventario.costos.consultar');
+        $verApertura = $request->user()->can('inventario.apertura.consultar');
+        // Solo productos con existencias: por id no se recorre el catálogo.
+        $producto = ctype_digit($texto('producto')) ? Producto::whereKey($texto('producto'))
+            ->whereIn('id', DB::table('inventario_partidas')->where('cantidad_disponible', '>', 0)->select('producto_id'))->first() : null;
+
+        $partidas = DB::table('inventario_partidas as partida')
+            ->join('productos', 'productos.id', '=', 'partida.producto_id')
+            ->where('partida.cantidad_disponible', '>', 0)
+            ->when($producto, fn ($q) => $q->where('productos.id', $producto->id))
+            ->when($filtros['q'] !== '', fn ($q) => $q->where(fn ($q) => $q->where('productos.no_parte', 'like', "%{$filtros['q']}%")->orWhere('productos.descripcion', 'like', "%{$filtros['q']}%")))
+            ->when($filtros['origen'] !== '', fn ($q) => $q->where('partida.origen', $filtros['origen']))
+            ->when($filtros['pendientes'] !== '', fn ($q) => $q->where(fn ($q) => $q->whereNull('partida.fecha_aduana')
+                ->orWhere(fn ($q) => $q->where('productos.usa_pedimento', true)->whereNull('partida.pedimento'))
+                // Sin lote en el Excel se le genera uno INI-.
+                ->orWhere(fn ($q) => $q->where('productos.usa_lote', true)->where('partida.lote', 'like', 'INI-________-_____%'))
+                // Sin permiso de costos, el filtro no debe delatar cuáles no tienen.
+                ->when($costos, fn ($q) => $q->orWhereNull('partida.costo_unitario_mxn')->orWhere('partida.costo_unitario_mxn', 0))));
+
+        $total = (clone $partidas)->selectRaw('coalesce(sum(cantidad_disponible), 0) as piezas, coalesce(sum(importe_disponible_centavos), 0) as centavos, coalesce(sum(case when importe_disponible_centavos is null then cantidad_disponible else 0 end), 0) as sin_costo')->first();
+
+        $filas = $producto
+            ? $partidas
+                ->orderByRaw('partida.fecha_aduana is null')->orderBy('partida.fecha_aduana')->orderBy('partida.id')
+                ->select('partida.*')
+                // De qué carga salió es información del inventario inicial.
+                ->when($verApertura, fn ($q) => $q
+                    ->leftJoin('inventario_apertura_filas as fila', 'fila.id', '=', 'partida.apertura_fila_id')
+                    ->leftJoin('inventario_aperturas as apertura', 'apertura.id', '=', 'fila.apertura_id')
+                    ->addSelect('fila.fila', 'apertura.fecha_corte', 'apertura.archivo_nombre'))
+            : $partidas
+                ->groupBy('productos.id', 'productos.no_parte', 'productos.descripcion', 'productos.categoria')
+                ->orderBy('productos.no_parte')
+                ->select('productos.id', 'productos.no_parte', 'productos.descripcion', 'productos.categoria')
+                ->selectRaw('count(*) as partidas, sum(cantidad_disponible) as piezas, sum(case when reservada then cantidad_disponible else 0 end) as reservadas, sum(importe_disponible_centavos) as centavos');
+
+        // Lo que aún no entra (en espera o ya dado de alta sin aplicar) se avisa para que el total no engañe.
+        $apertura = $verApertura ? Apertura::where('estado', 'aplicado')->first() : null;
+        $sumas = $apertura ? $importar->totales($importar->analizar($apertura)) : null;
+
+        return view('inventario.existencias.consulta', [
+            'filtros' => $filtros,
+            'origenes' => self::ORIGENES,
+            'producto' => $producto,
+            'total' => $total,
+            'filas' => $filas->paginate(50)->withQueryString(),
+            'verApertura' => $verApertura,
+            'sinSumar' => $sumas ? $sumas['en_espera'] + $sumas['listos'] + $sumas['pendientes'] : 0,
         ]);
     }
 
