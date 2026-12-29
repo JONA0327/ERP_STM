@@ -105,6 +105,49 @@ class AdministrarUsuarios
         });
     }
 
+    public function deshabilitar(User $actor, User $objetivo, string $motivo): void
+    {
+        $this->sobre($actor, $objetivo, 'deshabilitar', function (User $objetivo) use ($motivo) {
+            if ($objetivo->deshabilitado_at) {
+                return;
+            }
+
+            $objetivo->forceFill(['deshabilitado_at' => now()])->save();
+            $this->cerrarSesiones($objetivo);
+            Auditoria::registrar('usuario.deshabilitado', $objetivo, ['deshabilitado_at' => null], $objetivo->only('deshabilitado_at'), $motivo);
+        });
+    }
+
+    /** @return string|null Contraseña temporal nueva; null si la cuenta ya estaba activa. */
+    public function reactivar(User $actor, User $objetivo): ?string
+    {
+        $temporal = $this->temporal();
+
+        return $this->sobre($actor, $objetivo, 'reactivar', function (User $objetivo) use ($temporal) {
+            if (! $objetivo->deshabilitado_at) {
+                return null;
+            }
+
+            $antes = $objetivo->only('deshabilitado_at');
+            $objetivo->forceFill(['deshabilitado_at' => null, 'password' => $temporal, 'debe_cambiar_desde' => now()])->save();
+            Auditoria::registrar('usuario.reactivado', $objetivo, $antes, ['deshabilitado_at' => null]);
+
+            return $temporal;
+        });
+    }
+
+    /** Borrado lógico: la fila, su id y su historial se conservan; el correo no se reutiliza. */
+    public function eliminar(User $actor, User $objetivo, string $motivo): void
+    {
+        $this->sobre($actor, $objetivo, 'eliminar', function (User $objetivo) use ($motivo) {
+            $antes = [...$objetivo->only('name', 'email'), 'roles' => $objetivo->roles()->orderBy('roles.id')->pluck('nombre')->all()];
+            $objetivo->roles()->detach();
+            $this->cerrarSesiones($objetivo);
+            $objetivo->delete();
+            Auditoria::registrar('usuario.eliminado', $objetivo, $antes, $objetivo->only('deleted_at'), $motivo);
+        });
+    }
+
     /** Cambio de la propia contraseña; también salda una temporal. */
     public function cambiarContrasena(User $user, string $actual, string $nueva): void
     {
@@ -145,10 +188,11 @@ class AdministrarUsuarios
         return Str::password(14, symbols: false);
     }
 
-    /** Cierra las demás sesiones (con SESSION_DRIVER=database) y anula «Recordarme». */
+    /** Cierra las demás sesiones (con SESSION_DRIVER=database), anula «Recordarme» y los tokens de recuperación. */
     private function cerrarSesiones(User $user): void
     {
         DB::table(config('session.table'))->where('user_id', $user->id)->where('id', '!=', session()->getId())->delete();
+        DB::table('password_reset_tokens')->where('email', $user->email)->delete();
         $user->setRememberToken(Str::random(60));
         $user->save();
     }

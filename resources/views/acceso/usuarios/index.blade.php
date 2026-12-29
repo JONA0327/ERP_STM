@@ -16,11 +16,11 @@
                     <p>No tienes permiso para consultar la lista de usuarios.</p>
                 @else
                     <form method="GET" class="form-row align-items-end mb-3" role="search">
-                        <div class="col-md-5 form-group">
+                        <div class="col-md-4 form-group">
                             <label for="q">Nombre o correo</label>
                             <input type="search" class="form-control" id="q" name="q" value="{{ $buscar }}">
                         </div>
-                        <div class="col-md-4 form-group">
+                        <div class="col-md-3 form-group">
                             <label for="rol">Rol</label>
                             <select class="form-control" id="rol" name="rol">
                                 <option value="">Todos</option>
@@ -29,7 +29,15 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-3 form-group"><button class="btn btn-secondary">Buscar</button></div>
+                        <div class="col-md-3 form-group">
+                            <label for="estado">Estado</label>
+                            <select class="form-control" id="estado" name="estado">
+                                <option value="">Todos</option>
+                                <option value="activo" @selected($estado === 'activo')>Activos</option>
+                                <option value="deshabilitado" @selected($estado === 'deshabilitado')>Deshabilitados</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 form-group"><button class="btn btn-secondary">Buscar</button></div>
                     </form>
 
                     <div class="table-responsive" role="region" aria-labelledby="titulo-usuarios" tabindex="0">

@@ -19,7 +19,7 @@ $submodulo = fn (string $base, string $modulo, string $nombre, array $acciones) 
 ])->all();
 
 return [
-    ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'asignar_roles', 'eliminar']),
+    ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'asignar_roles', 'deshabilitar', 'eliminar']),
     ...$submodulo('acceso.roles', 'Acceso', 'roles', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
     ...$submodulo('acceso.auditoria', 'Acceso', 'auditoría', ['ver', 'consultar']),
 ];

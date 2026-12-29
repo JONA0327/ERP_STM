@@ -19,6 +19,9 @@
                                         <td>{{ $evento->accion }}</td>
                                         <td>{{ $evento->sujeto_tipo }} #{{ $evento->sujeto_id }}</td>
                                         <td>
+                                            @if ($evento->motivo)
+                                                <p class="mb-1">Motivo: {{ $evento->motivo }}</p>
+                                            @endif
                                             <details>
                                                 <summary>Ver</summary>
                                                 @foreach (['Antes' => $evento->antes, 'Después' => $evento->despues] as $titulo => $valores)

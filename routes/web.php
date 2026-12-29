@@ -20,8 +20,8 @@ Route::middleware('guest')->group(function () {
         $credenciales = $request->validate(['email' => 'required|string|email', 'password' => 'required|string']);
         $credenciales['email'] = Str::lower($credenciales['email']);
 
-        // Una contraseña temporal vencida falla igual que una incorrecta.
-        if (! Auth::attemptWhen($credenciales, fn (User $user) => ! $user->temporalVencida(), $request->boolean('remember'))) {
+        // Cuenta deshabilitada o temporal vencida fallan igual que una contraseña incorrecta.
+        if (! Auth::attemptWhen($credenciales, fn (User $user) => $user->activo() && ! $user->temporalVencida(), $request->boolean('remember'))) {
             throw ValidationException::withMessages(['email' => 'El email o la contraseña no son correctos.']);
         }
 
@@ -68,6 +68,9 @@ Route::middleware('auth')->group(function () {
         Route::put('/{usuario}', 'update')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.actualizar');
         Route::post('/{usuario}/contrasena', 'restablecer')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.contrasena');
         Route::put('/{usuario}/roles', 'roles')->middleware(['can:acceso.usuarios.asignar_roles', 'password.confirm'])->name('administracion.usuarios.roles');
+        Route::post('/{usuario}/deshabilitar', 'deshabilitar')->middleware(['can:acceso.usuarios.deshabilitar', 'password.confirm'])->name('administracion.usuarios.deshabilitar');
+        Route::post('/{usuario}/reactivar', 'reactivar')->middleware(['can:acceso.usuarios.deshabilitar', 'password.confirm'])->name('administracion.usuarios.reactivar');
+        Route::delete('/{usuario}', 'destroy')->middleware(['can:acceso.usuarios.eliminar', 'password.confirm'])->name('administracion.usuarios.eliminar');
     });
 
     Route::view('/cambiar-contrasena', 'auth.cambiar')->name('password.cambiar');

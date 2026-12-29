@@ -26,23 +26,27 @@
                         <a class="btn btn-primary mr-2 mb-2" href="{{ route('administracion.usuarios.editar', $usuario) }}">Editar datos</a>
                     @endcan
                     @can('restablecer', $usuario)
-                        <button type="button" class="btn btn-secondary mb-2" id="abrir-restablecer">Restablecer contraseña</button>
-                        <dialog id="restablecer" aria-labelledby="restablecer-titulo">
-                            <h2 class="h5" id="restablecer-titulo">¿Restablecer la contraseña de {{ $usuario->name }}?</h2>
-                            <p>La actual deja de funcionar y se cierran sus sesiones.</p>
-                            <div class="d-flex justify-content-end">
-                                <form method="dialog" class="mr-2"><button class="btn btn-secondary" autofocus>Cancelar</button></form>
-                                <form method="POST" action="{{ route('administracion.usuarios.contrasena', $usuario) }}">
-                                    @csrf
-                                    <button type="submit" class="btn btn-danger">Restablecer</button>
-                                </form>
-                            </div>
-                        </dialog>
-                        <script>
-                            document.getElementById('abrir-restablecer').addEventListener('click', function () {
-                                document.getElementById('restablecer').showModal();
-                            });
-                        </script>
+                        @include('acceso.usuarios.dialogo', ['id' => 'restablecer', 'boton' => 'Restablecer contraseña',
+                            'titulo' => "¿Restablecer la contraseña de {$usuario->name}?", 'texto' => 'La actual deja de funcionar y se cierran sus sesiones.',
+                            'accion' => route('administracion.usuarios.contrasena', $usuario)])
+                    @endcan
+                    @if ($usuario->deshabilitado_at)
+                        @can('reactivar', $usuario)
+                            @include('acceso.usuarios.dialogo', ['id' => 'reactivar', 'boton' => 'Reactivar',
+                                'titulo' => "¿Reactivar a {$usuario->name}?", 'texto' => 'Recupera sus roles y recibe una contraseña temporal.',
+                                'accion' => route('administracion.usuarios.reactivar', $usuario)])
+                        @endcan
+                    @else
+                        @can('deshabilitar', $usuario)
+                            @include('acceso.usuarios.dialogo', ['id' => 'deshabilitar', 'boton' => 'Deshabilitar', 'motivo' => true,
+                                'titulo' => "¿Deshabilitar a {$usuario->name}?", 'texto' => 'No podrá entrar y se cierran sus sesiones. Conserva sus roles y su historial.',
+                                'accion' => route('administracion.usuarios.deshabilitar', $usuario)])
+                        @endcan
+                    @endif
+                    @can('eliminar', $usuario)
+                        @include('acceso.usuarios.dialogo', ['id' => 'eliminar', 'boton' => 'Eliminar cuenta', 'motivo' => true, 'metodo' => 'DELETE',
+                            'titulo' => "¿Eliminar a {$usuario->name}?", 'texto' => 'Sale de la lista, pierde sus roles y no podrá entrar. El historial se conserva y su correo no se puede reutilizar. Desde aquí no se puede deshacer.',
+                            'accion' => route('administracion.usuarios.eliminar', $usuario)])
                     @endcan
                 </div>
             </div>

@@ -17,13 +17,31 @@ class UserPolicy
     /** La propia se cambia con la contraseña actual, no se restablece. */
     public function restablecer(User $user, User $objetivo): bool
     {
-        return ! $user->is($objetivo) && $this->update($user, $objetivo);
+        // En una cuenta deshabilitada la temporal no serviría: se reactiva.
+        return ! $user->is($objetivo) && $objetivo->deshabilitado_at === null && $this->update($user, $objetivo);
     }
 
     /** Nadie cambia sus propios roles: así siempre queda al menos el Superadministrador que actúa. */
     public function asignarRoles(User $user, User $objetivo): bool
     {
         return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.asignar_roles') && $this->gestionable($user, $objetivo);
+    }
+
+    /** Nadie actúa sobre sí mismo: siempre queda un Superadministrador activo. */
+    public function deshabilitar(User $user, User $objetivo): bool
+    {
+        return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.deshabilitar') && $this->gestionable($user, $objetivo);
+    }
+
+    /** Entrega una contraseña: pide además poder editar la cuenta. */
+    public function reactivar(User $user, User $objetivo): bool
+    {
+        return $this->deshabilitar($user, $objetivo) && $this->update($user, $objetivo);
+    }
+
+    public function eliminar(User $user, User $objetivo): bool
+    {
+        return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.eliminar') && $this->gestionable($user, $objetivo);
     }
 
     private function gestionable(User $user, User $objetivo): bool

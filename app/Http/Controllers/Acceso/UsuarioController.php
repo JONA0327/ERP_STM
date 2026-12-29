@@ -19,15 +19,19 @@ class UsuarioController extends Controller
     {
         $buscar = is_string($request->query('q')) ? $request->query('q') : '';
         $rol = (int) (is_string($request->query('rol')) ? $request->query('rol') : 0);
+        $estado = in_array($request->query('estado'), ['activo', 'deshabilitado'], true) ? $request->query('estado') : '';
         $consulta = $request->user()->can('acceso.usuarios.consultar');
 
         return view('acceso.usuarios.index', [
             'buscar' => $buscar,
             'rol' => $rol,
+            'estado' => $estado,
             'roles' => $consulta ? Role::orderBy('nombre')->get(['id', 'nombre']) : collect(),
             'usuarios' => $consulta ? User::with('roles:id,nombre')
                 ->when($buscar !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', "%$buscar%")->orWhere('email', 'like', "%$buscar%")))
                 ->when($rol, fn ($q) => $q->whereRelation('roles', 'roles.id', $rol))
+                ->when($estado === 'activo', fn ($q) => $q->whereNull('deshabilitado_at'))
+                ->when($estado === 'deshabilitado', fn ($q) => $q->whereNotNull('deshabilitado_at'))
                 ->orderBy('name')->paginate(20)->withQueryString() : null,
         ]);
     }
@@ -86,6 +90,36 @@ class UsuarioController extends Controller
         $usuarios->asignarRoles($request->user(), $usuario, $ids('roles'), $ids('anteriores'));
 
         return $this->volver($usuario, 'Roles guardados.');
+    }
+
+    public function deshabilitar(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
+    {
+        $usuarios->deshabilitar($request->user(), $usuario, $this->motivo($request));
+
+        return $this->volver($usuario, 'Cuenta deshabilitada.');
+    }
+
+    public function reactivar(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
+    {
+        $temporal = $usuarios->reactivar($request->user(), $usuario);
+        $respuesta = $this->volver($usuario, 'Cuenta activa.');
+
+        return $temporal ? $respuesta->with('temporal', encrypt($temporal)) : $respuesta;
+    }
+
+    public function destroy(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
+    {
+        $usuarios->eliminar($request->user(), $usuario, $this->motivo($request));
+
+        return to_route('administracion.usuarios')->with('estado', 'Cuenta eliminada.');
+    }
+
+    private function motivo(Request $request): string
+    {
+        return $request->validate(
+            ['motivo' => ['bail', 'required', 'string', 'max:255']],
+            ['motivo.required' => 'Escribe el motivo.'],
+        )['motivo'];
     }
 
     private function volver(User $usuario, string $estado): RedirectResponse
