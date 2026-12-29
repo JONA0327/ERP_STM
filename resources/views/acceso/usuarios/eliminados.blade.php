@@ -31,9 +31,15 @@
                                             @if (in_array('Superadministrador', $baja?->antes['roles'] ?? [], true) && ! auth()->user()->esSuperadministrador())
                                                 Solo un Superadministrador
                                             @elseif (auth()->user()->can('acceso.eliminados.restaurar'))
-                                                @include('acceso.usuarios.dialogo', ['id' => "restaurar-{$usuario->id}", 'boton' => 'Restaurar', 'motivo' => true, 'etiqueta' => "Restaurar a {$usuario->name}",
-                                                    'titulo' => "¿Restaurar a {$usuario->name}?", 'texto' => 'Vuelve deshabilitada y sin roles. Para que entre habrá que reactivarla y darle roles.',
-                                                    'accion' => route('administracion.eliminados.restaurar', $usuario)])
+                                                <x-dialogo id="restaurar-{{ $usuario->id }}"
+                                                    boton="Restaurar"
+                                                    confirmar="Restaurar"
+                                                    :peligro="false"
+                                                    :motivo="true"
+                                                    etiqueta="Restaurar a {{ $usuario->name }}"
+                                                    titulo="¿Restaurar a {{ $usuario->name }}?"
+                                                    texto="Vuelve deshabilitada y sin roles. Para que entre habrá que reactivarla y darle roles."
+                                                    :accion="route('administracion.eliminados.restaurar', $usuario)" />
                                             @endif
                                         </td>
                                     </tr>

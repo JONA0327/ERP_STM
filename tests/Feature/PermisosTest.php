@@ -51,6 +51,8 @@ class PermisosTest extends TestCase
         $this->get($this->ruta($rol))->assertOk()
             ->assertSee('Acceso')->assertSee('Usuarios')->assertSee('Consultar')
             ->assertSee('value="acceso.usuarios.crear"', false)
+            // La ventana de confirmación no hereda variables de la tabla ni envía a otra parte.
+            ->assertSee('id="confirmar-quitar"', false)->assertDontSee('id="confirmar-quitar-form"', false)
             ->assertSee('value="acceso.roles.ver" checked', false)
             ->assertSee('data-depende="acceso.usuarios.consultar"', false);
     }

@@ -80,5 +80,9 @@
         </div>
     </div>
 
+    <x-dialogo id="confirmar-quitar"
+        confirmar="Guardar permisos"
+        titulo="¿Quitar permisos a {{ $rol->nombre }}?"
+        texto="" />
     <script src="{{ asset('js/matriz-permisos.js') }}"></script>
 </x-layouts.dashboard>

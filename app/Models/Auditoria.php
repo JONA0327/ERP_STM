@@ -13,7 +13,17 @@ class Auditoria extends Model
     public const UPDATED_AT = null;
 
     /** Lista blanca: lo que no está aquí (contraseñas, tokens…) nunca se guarda. */
-    private const CAMPOS = ['name', 'email', 'nombre', 'descripcion', 'activo', 'roles', 'permisos', 'deshabilitado_at', 'deleted_at'];
+    private const CAMPOS = [
+        'name', 'email', 'nombre', 'descripcion', 'activo', 'roles', 'permisos', 'deshabilitado_at', 'deleted_at',
+        // Producto (ver Producto::CAMPOS; 'descripcion' y 'activo' ya están arriba).
+        'categoria', 'no_parte', 'tipo_equipo', 'familia', 'tamano_reductor', 'relacion', 'kw_motor', 'armazon_motor',
+        'polos_motor', 'brida', 'diametro_salida', 'potencia_mecanica', 'potencia_termica', 'info_adicional_1',
+        'info_adicional_2', 'info_adicional_3', 'clave_prod_sat', 'clave_unidad_sat', 'usa_lote', 'usa_pedimento',
+        'moneda_costo', 'costo_compra', 'costo_compra_mxn', 'moneda_precio', 'precio_lista',
+        // Apertura de inventario.
+        'archivo_nombre', 'archivo_sha256', 'archivo_guardado', 'version', 'observaciones', 'fecha_conteo', 'fecha_corte', 'renglones', 'listos', 'pendientes', 'en_espera', 'con_error',
+        'piezas', 'piezas_en_espera', 'importe_centavos',
+    ];
 
     protected $table = 'auditorias';
 

@@ -27,24 +27,13 @@
                         </form>
                     @endcan
                     @can('delete', $rol)
-                        <button type="button" class="btn btn-outline-danger mb-2" id="abrir-eliminar">Eliminar rol</button>
-                        <dialog id="eliminar-rol" aria-labelledby="eliminar-titulo">
-                            <h2 class="h5" id="eliminar-titulo">¿Eliminar el rol «{{ $rol->nombre }}»?</h2>
-                            <p>Sus permisos se borran. El cambio queda en la auditoría.</p>
-                            <div class="d-flex justify-content-end">
-                                <form method="dialog" class="mr-2"><button class="btn btn-secondary" autofocus>Cancelar</button></form>
-                                <form method="POST" action="{{ route('administracion.roles.eliminar', $rol) }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-danger">Eliminar</button>
-                                </form>
-                            </div>
-                        </dialog>
-                        <script>
-                            document.getElementById('abrir-eliminar').addEventListener('click', function () {
-                                document.getElementById('eliminar-rol').showModal();
-                            });
-                        </script>
+                        <x-dialogo id="eliminar-rol"
+                            boton="Eliminar"
+                            confirmar="Eliminar rol"
+                            metodo="DELETE"
+                            titulo="¿Eliminar el rol «{{ $rol->nombre }}»?"
+                            texto="Sus permisos se borran. El cambio queda en la auditoría."
+                            :accion="route('administracion.roles.eliminar', $rol)" />
                     @endcan
                 </div>
             </div>

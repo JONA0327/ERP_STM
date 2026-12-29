@@ -32,3 +32,12 @@ Thumbs.db
 /public/dash-assets/css/auth.css
 /public/dash-assets/js/custom.js
 /public/dash-assets/images/loader.gif
+
+# Temporales de Excel y sus inspecciones
+~$*
+*.inspect.ndjson
+
+# Plantillas con datos reales: el repositorio es público
+*_llena.xlsx
+# Ningún Excel va al repositorio público: pueden traer conteos y costos reales.
+*.xlsx

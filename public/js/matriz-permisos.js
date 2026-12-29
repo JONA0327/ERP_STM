@@ -83,10 +83,21 @@
         document.getElementById('sin-resultados').textContent = total === 0 ? 'Ningún permiso coincide con la búsqueda.' : '';
     });
 
+    var ventana = document.getElementById('confirmar-quitar');
+    var aceptado = false;
+
+    ventana.querySelector('[data-confirmar]').addEventListener('click', function () {
+        if (aceptado) return;
+        aceptado = true;
+        form.requestSubmit();
+    });
+
     form.addEventListener('submit', function (evento) {
         var quitados = casillas.filter(function (c) { return c.defaultChecked && !c.checked; }).length;
-        if (quitados && !confirm('Vas a quitar ' + quitados + (quitados === 1 ? ' permiso' : ' permisos') + ' a este rol. ¿Guardar?')) {
+        if (quitados && !aceptado) {
             evento.preventDefault();
+            document.getElementById('confirmar-quitar-texto').textContent = 'Vas a quitar ' + quitados + (quitados === 1 ? ' permiso' : ' permisos') + ' a este rol.';
+            ventana.showModal();
             return;
         }
         enviando = true;

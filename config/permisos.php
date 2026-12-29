@@ -18,9 +18,23 @@ $submodulo = fn (string $base, string $modulo, string $nombre, array $acciones) 
     ],
 ])->all();
 
+// La apertura vive en la pantalla de Existencias y usa el catálogo; cargar y aprobar exigen además ver costos.
+$apertura = $submodulo('inventario.apertura', 'Inventario', 'apertura', ['ver', 'consultar', 'cargar', 'aprobar', 'aplicar', 'revertir']);
+
+$apertura['inventario.apertura.ver']['depende'] = ['inventario.existencias.ver'];
+$apertura['inventario.apertura.consultar']['depende'][] = 'inventario.productos.consultar';
+
+foreach (['cargar', 'aprobar'] as $accion) {
+    $apertura["inventario.apertura.$accion"]['depende'][] = 'inventario.costos.consultar';
+}
+
 return [
     ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'asignar_roles', 'deshabilitar', 'eliminar']),
     ...$submodulo('acceso.roles', 'Acceso', 'roles', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
     ...$submodulo('acceso.eliminados', 'Acceso', 'eliminados', ['ver', 'consultar', 'restaurar']),
     ...$submodulo('acceso.auditoria', 'Acceso', 'auditoría', ['ver', 'consultar']),
+    ...$submodulo('inventario.productos', 'Inventario', 'productos', ['ver', 'consultar', 'crear', 'editar', 'desactivar', 'importar']),
+    ...$submodulo('inventario.costos', 'Inventario', 'costos', ['ver', 'consultar', 'editar']),
+    ...$submodulo('inventario.existencias', 'Inventario', 'existencias', ['ver', 'consultar']),
+    ...$apertura,
 ];

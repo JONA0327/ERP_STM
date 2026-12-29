@@ -31,7 +31,7 @@ class AutorizacionTest extends TestCase
 
         $this->actingAs($user)->get('/administracion/roles')->assertForbidden();
         $this->get('/administracion/usuarios')->assertForbidden();
-        $this->get('/seccion/productos')->assertForbidden();
+        $this->get('/seccion/almacenes')->assertForbidden();
         $this->get('/dashboard')->assertOk()->assertDontSee('Roles y Permisos')->assertDontSee('Existencias');
 
         $user->roles()->attach($this->rol(['acceso.roles.ver']));
@@ -61,7 +61,7 @@ class AutorizacionTest extends TestCase
         $comun->roles()->attach($this->rol(['acceso.roles.ver']));
 
         $this->actingAs($super)->get('/administracion/usuarios')->assertOk();
-        $this->get('/seccion/productos')->assertOk();
+        $this->get('/seccion/almacenes')->assertOk();
 
         config(['permisos' => config('permisos') + ['compras.ordenes.ver' => ['etiqueta' => 'Ver órdenes', 'depende' => []]]]);
 

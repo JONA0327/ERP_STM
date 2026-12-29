@@ -27,6 +27,10 @@
     ];
     // Las secciones sin construir solo las ve el Superadministrador; Administración, quien tenga permiso.
     $grupos = ['Menú' => Gate::allows('superadmin') ? $menu : ['inicio' => $menu['inicio']]];
+    $deInventario = array_filter($menu['inventario'][2], fn ($clave) => Gate::allows("inventario.$clave.ver"), ARRAY_FILTER_USE_KEY);
+    if (! Gate::allows('superadmin') && $deInventario) {
+        $grupos['Menú']['inventario'] = [...array_slice($menu['inventario'], 0, 2), $deInventario];
+    }
     $permitidas = array_filter($administracion, fn ($clave) => Gate::allows("acceso.$clave.ver"), ARRAY_FILTER_USE_KEY);
     if ($permitidas) {
         $grupos['Administración'] = $permitidas;
@@ -409,13 +413,29 @@
         .side-menu-wrap summary .icon-menu svg { width: 20px; height: 20px; }
         .side-menu-wrap ul.submenu { padding-left: 14px; }
         .side-menu-wrap ul.submenu li { margin: 3px 0; width: 100%; }
-        body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary { justify-content: center; padding: 8px 0; }
-        body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary .icon-menu { margin: 0; }
-        body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary .menu-text,
-        body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary::after { display: none; }
-        body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap ul.submenu { padding-left: 0; }
         .sidebar-wrapper { height: 100vh; }
-        .sidebar-wrapper .side-menu-wrap { flex: 1 1 0; min-height: 0; height: auto; overflow-y: auto; }
+        .sidebar-wrapper .side-menu-wrap { flex: 1 1 0; min-height: 0; height: auto; overflow-y: auto; overflow-x: hidden;
+            /* Sin esto el tema pinta una pista celeste sobre el naranja. */
+            scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transparent; }
+        /* Riel colapsado: todos los accesos son el mismo círculo de 44px, y el activo conserva su icono visible. */
+        @media (min-width: 1199px) {
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary { justify-content: center; padding: 8px 0; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary .icon-menu { margin: 0; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary .menu-text,
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap ul.submenu .menu-text,
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary::after { display: none; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap ul.submenu { padding-left: 0; }
+            body.mini-sidebar:not(.sidebar-hover) .logo-wrapper .admin-logo { justify-content: center; width: 100%; padding: 0 !important; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary { width: 44px; height: 44px; margin: 0 auto; padding: 0; border-radius: 50%; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap summary .icon-menu { background: transparent; }
+            body.mini-sidebar:not(.sidebar-hover) .side-menu-wrap ul.main-menu li > a.active .icon-menu svg { color: var(--primary); stroke: var(--primary); }
+        }
+        /* Un solo diseño para las ventanas de confirmación (componente dialogo). */
+        .ventana { text-align: left; white-space: normal; width: min(28rem, calc(100% - 2rem)); padding: 1.5rem; border: 0; border-radius: 12px; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .25); }
+        .ventana::backdrop { background: rgba(17, 24, 39, .55); }
+        .ventana-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1.25rem; }
+        .ventana-acciones .btn { margin: 0; }
+        .ventana-acciones .btn-light, .ventana-acciones .btn-light:hover { color: #212529 !important; }
     </style>
 </head>
 <body>

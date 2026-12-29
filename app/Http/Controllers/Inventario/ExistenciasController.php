@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Http\Controllers\Inventario;
+
+use App\Actions\Inventario\ImportarApertura;
+use App\Http\Controllers\Controller;
+use App\Models\Apertura;
+use App\Models\Auditoria;
+use App\Models\Producto;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use OpenSpout\Common\Entity\Cell\StringCell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Writer;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class ExistenciasController extends Controller
+{
+    private const POR_PAGINA = 100;
+
+    public function index(Request $request, ImportarApertura $importar): View
+    {
+        $apertura = $request->user()->can('inventario.apertura.consultar') ? Apertura::with('cargadaPor')->latest('id')->first() : null;
+        $resultado = $apertura ? $importar->analizar($apertura) : [];
+        $ver = $request->query('ver');
+        $ver = in_array($ver, ['error', 'espera', 'pendiente', 'lista'], true) ? $ver : null;
+        $filtradas = $ver ? array_values(array_filter($resultado, fn ($fila) => $fila['estado'] === $ver)) : $resultado;
+        $pagina = LengthAwarePaginator::resolveCurrentPage();
+
+        return view('inventario.existencias.index', [
+            'apertura' => $apertura,
+            'ver' => $ver,
+            'totales' => $apertura ? $importar->totales($resultado) : null,
+            'filas' => new LengthAwarePaginator(array_slice($filtradas, ($pagina - 1) * self::POR_PAGINA, self::POR_PAGINA), count($filtradas), self::POR_PAGINA, $pagina, [
+                'path' => $request->url(), 'query' => array_filter(['ver' => $ver]),
+            ]),
+        ]);
+    }
+
+    /** La plantilla con los productos activos; las columnas del conteo van vacías. */
+    public function plantilla(): BinaryFileResponse
+    {
+        return $this->excel('Plantilla_Existencias.xlsx', array_values(ImportarApertura::COLUMNAS), function (Writer $writer) {
+            foreach (Producto::where('activo', true)->orderBy('no_parte')->lazy() as $producto) {
+                $writer->addRow($this->renglon([$producto->no_parte, $producto->descripcion, $producto->categoria]));
+            }
+        });
+    }
+
+    public function cargar(Request $request, ImportarApertura $importar): RedirectResponse
+    {
+        // La aplicación guarda en UTC; "hoy" es el del negocio.
+        $hoy = now(config('app.zona_negocio'))->toDateString();
+        $datos = $request->validate([
+            'archivo' => ['bail', 'required', 'file', 'extensions:xlsx', 'max:2048'],
+            'fecha_conteo' => ['required', 'date_format:Y-m-d', "before_or_equal:$hoy"],
+            'fecha_corte' => ['required', 'date_format:Y-m-d', "before_or_equal:$hoy"],
+            'observaciones' => ['nullable', 'string', 'max:500'],
+        ], [
+            'archivo.required' => 'Elige un archivo.',
+            'archivo.extensions' => 'El archivo debe ser .xlsx.',
+            'archivo.max' => 'El archivo pasa de 2 MB.',
+            '*.required' => 'Indica la :attribute.',
+            '*.before_or_equal' => 'La :attribute no puede ser futura.',
+            '*.date_format' => 'La :attribute no es válida.',
+        ], ['fecha_conteo' => 'fecha del conteo', 'fecha_corte' => 'fecha de corte']);
+
+        $archivo = $datos['archivo'];
+        // Cada versión cargada se conserva; si algo falla, no queda nada en disco.
+        $ruta = $archivo->store('aperturas', 'local');
+
+        if ($ruta === false) {
+            throw ValidationException::withMessages(['archivo' => 'No se pudo guardar el archivo. Inténtalo otra vez.']);
+        }
+
+        try {
+            $importar->cargar($request->user(), $ruta, [
+                ...$datos,
+                'observaciones' => $datos['observaciones'] ?? null,
+                'nombre' => $archivo->getClientOriginalName(),
+                'ruta_temporal' => $archivo->getRealPath(),
+            ]);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($ruta);
+
+            throw $e;
+        }
+
+        return to_route('inventario.existencias')->with('estado', 'Archivo cargado como borrador. Todavía no se ha sumado nada a las existencias.');
+    }
+
+    /** Lo que hay que corregir o esperar, para trabajarlo fuera del sistema. */
+    public function observaciones(Request $request, ImportarApertura $importar): BinaryFileResponse
+    {
+        $apertura = Apertura::latest('id')->firstOrFail();
+        $columnas = ImportarApertura::COLUMNAS;
+        Auditoria::registrar('apertura.descargada', $apertura, despues: $apertura->only('archivo_nombre', 'archivo_sha256', 'version'));
+
+        if ($request->user()->cannot('inventario.costos.consultar')) {
+            $columnas = array_diff_key($columnas, array_flip(ImportarApertura::COSTOS));
+        }
+
+        return $this->excel('Existencias_observaciones.xlsx', ['Fila', 'Situación', 'Detalle', ...array_values($columnas)], function (Writer $writer) use ($importar, $apertura, $columnas, $request) {
+            $verCostos = $request->user()->can('inventario.costos.consultar');
+
+            foreach ($importar->analizar($apertura) as $fila) {
+                if ($fila['estado'] === 'lista') {
+                    continue;
+                }
+
+                $detalle = [...$fila['errores'], ...$fila['avisos']];
+
+                if (! $verCostos) {
+                    $detalle = array_diff_key($detalle, array_flip(ImportarApertura::COSTOS));
+                }
+
+                $writer->addRow($this->renglon([
+                    (string) $fila['fila'], $fila['estado'], implode(' ', $detalle),
+                    ...array_map(fn ($campo) => str_replace("\0", '', (string) $fila['datos'][$campo]), array_keys($columnas)),
+                ]));
+            }
+        });
+    }
+
+    /** Todo como texto: un valor que empieza con "=" no debe convertirse en fórmula. */
+    private function renglon(array $valores, ?Style $estilo = null): Row
+    {
+        return new Row(array_map(fn ($valor) => new StringCell((string) $valor, $estilo), $valores));
+    }
+
+    private function excel(string $nombre, array $titulos, callable $llenar): BinaryFileResponse
+    {
+        $ruta = tempnam(sys_get_temp_dir(), 'xlsx');
+        $writer = new Writer;
+        $writer->openToFile($ruta);
+
+        foreach (array_keys($titulos) as $i) {
+            $writer->getCurrentSheet()->setColumnWidth(22, $i + 1);
+        }
+
+        $writer->addRow($this->renglon($titulos, (new Style)->withFontBold(true)));
+        $llenar($writer);
+        $writer->close();
+
+        return response()->download($ruta, $nombre)->deleteFileAfterSend();
+    }
+}

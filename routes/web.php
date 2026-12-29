@@ -4,6 +4,9 @@ use App\Actions\Acceso\AdministrarUsuarios;
 use App\Http\Controllers\Acceso\AuditoriaController;
 use App\Http\Controllers\Acceso\RolController;
 use App\Http\Controllers\Acceso\UsuarioController;
+use App\Http\Controllers\Inventario\ExistenciasController;
+use App\Http\Controllers\Inventario\ImportacionController;
+use App\Http\Controllers\Inventario\ProductoController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,7 +37,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
     Route::view('/seccion/{seccion}', 'dashboard')
-        ->whereIn('seccion', ['productos', 'existencias', 'almacenes', 'proveedores', 'catalogo-productos', 'clientes', 'agentes', 'compras', 'recetas', 'consultar-ensambles'])
+        ->whereIn('seccion', ['almacenes', 'proveedores', 'catalogo-productos', 'clientes', 'agentes', 'compras', 'recetas', 'consultar-ensambles'])
         ->middleware('can:superadmin')
         ->name('seccion');
 
@@ -76,6 +79,30 @@ Route::middleware('auth')->group(function () {
     Route::prefix('administracion/eliminados')->controller(UsuarioController::class)->group(function () {
         Route::get('/', 'eliminados')->middleware('can:acceso.eliminados.ver')->name('administracion.eliminados');
         Route::post('/{usuario}/restaurar', 'restaurar')->withTrashed()->middleware(['can:acceso.eliminados.restaurar', 'password.confirm'])->name('administracion.eliminados.restaurar');
+    });
+
+    Route::prefix('inventario/existencias')->controller(ExistenciasController::class)->middleware('can:inventario.existencias.ver')->group(function () {
+        Route::get('/', 'index')->name('inventario.existencias');
+        Route::get('/plantilla', 'plantilla')->middleware(['can:inventario.apertura.consultar', 'can:inventario.productos.consultar'])->name('inventario.existencias.plantilla');
+        Route::post('/cargar', 'cargar')->middleware(['can:inventario.apertura.cargar', 'can:inventario.costos.consultar', 'throttle:20,1,apertura'])->name('inventario.existencias.cargar');
+        Route::get('/observaciones', 'observaciones')->middleware('can:inventario.apertura.consultar')->name('inventario.existencias.observaciones');
+    });
+
+    Route::prefix('inventario/productos/importar')->controller(ImportacionController::class)->middleware('can:inventario.productos.importar')->group(function () {
+        Route::get('/', 'show')->name('inventario.productos.importar');
+        Route::post('/', 'store')->name('inventario.productos.importar.subir');
+        Route::post('/confirmar', 'confirmar')->name('inventario.productos.importar.confirmar');
+    });
+
+    // Sin ruta de borrado: los productos solo se desactivan.
+    Route::prefix('inventario/productos')->controller(ProductoController::class)->group(function () {
+        Route::get('/', 'index')->middleware('can:inventario.productos.ver')->name('inventario.productos');
+        Route::get('/crear', 'create')->middleware('can:inventario.productos.crear')->name('inventario.productos.crear');
+        Route::post('/', 'store')->middleware('can:inventario.productos.crear')->name('inventario.productos.guardar');
+        Route::get('/{producto}', 'show')->whereNumber('producto')->middleware('can:inventario.productos.consultar')->name('inventario.productos.mostrar');
+        Route::get('/{producto}/editar', 'edit')->middleware('can:inventario.productos.editar')->name('inventario.productos.editar');
+        Route::put('/{producto}', 'update')->whereNumber('producto')->middleware('can:inventario.productos.editar')->name('inventario.productos.actualizar');
+        Route::patch('/{producto}/estado', 'estado')->middleware('can:inventario.productos.desactivar')->name('inventario.productos.estado');
     });
 
     Route::view('/cambiar-contrasena', 'auth.cambiar')->name('password.cambiar');

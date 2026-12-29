@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Zona con la que se decide qué día es "hoy" para las fechas que captura el negocio.
+    'zona_negocio' => env('APP_ZONA_NEGOCIO', 'America/Mexico_City'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

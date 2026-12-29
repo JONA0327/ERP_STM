@@ -28,7 +28,7 @@
                                                     @if ($valores !== null)
                                                         <strong>{{ $titulo }}</strong>
                                                         <ul>
-                                                            @foreach ($valores as $campo => $valor)
+                                                            @foreach (auth()->user()->can('inventario.costos.consultar') ? $valores : array_diff_key($valores, array_flip([...\App\Models\Producto::CAMPOS_COSTO, 'importe_centavos'])) as $campo => $valor)
                                                                 <li>{{ $campo }}: {{ is_string($valor) ? $valor : json_encode($valor, JSON_UNESCAPED_UNICODE) }}</li>
                                                             @endforeach
                                                         </ul>

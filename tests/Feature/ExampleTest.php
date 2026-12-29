@@ -23,11 +23,11 @@ class ExampleTest extends TestCase
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertNotNull($user->fresh()->ultima_conexion);
         $this->get('/dashboard')->assertOk()->assertSee($user->name);
-        $this->get('/seccion/productos')->assertForbidden();
+        $this->get('/seccion/almacenes')->assertForbidden();
 
         $admin = User::factory()->superadmin()->create();
-        $this->actingAs($admin)->get('/seccion/productos')->assertOk()->assertSee('en construcción');
-        foreach (['existencias', 'proveedores', 'catalogo-productos', 'clientes', 'agentes', 'recetas', 'consultar-ensambles'] as $seccion) {
+        $this->actingAs($admin)->get('/seccion/almacenes')->assertOk()->assertSee('en construcción');
+        foreach (['proveedores', 'catalogo-productos', 'clientes', 'agentes', 'recetas', 'consultar-ensambles'] as $seccion) {
             $this->get("/seccion/$seccion")->assertOk()->assertSee('<details  open', false);
         }
         $this->get('/administracion/roles')->assertOk()->assertSee('Roles y Permisos');

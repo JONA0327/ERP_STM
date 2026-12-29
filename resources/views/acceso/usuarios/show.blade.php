@@ -18,35 +18,53 @@
                 <a href="{{ route('administracion.usuarios') }}">Volver a usuarios</a>
             </div>
             <div class="card-body">
-                <p class="text-break">{{ $usuario->email }}</p>
-                <p>@include('acceso.usuarios.estado')</p>
+                <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .75rem;">
+                    <span class="text-break">{{ $usuario->email }}</span>
+                    @include('acceso.usuarios.estado')
+                </div>
 
                 <div class="d-flex flex-wrap">
                     @can('update', $usuario)
                         <a class="btn btn-primary mr-2 mb-2" href="{{ route('administracion.usuarios.editar', $usuario) }}">Editar datos</a>
                     @endcan
                     @can('restablecer', $usuario)
-                        @include('acceso.usuarios.dialogo', ['id' => 'restablecer', 'boton' => 'Restablecer contraseña',
-                            'titulo' => "¿Restablecer la contraseña de {$usuario->name}?", 'texto' => 'La actual deja de funcionar y se cierran sus sesiones.',
-                            'accion' => route('administracion.usuarios.contrasena', $usuario)])
+                        <x-dialogo id="restablecer"
+                            boton="Restablecer contraseña"
+                            confirmar="Restablecer contraseña"
+                            titulo="¿Restablecer la contraseña de {{ $usuario->name }}?"
+                            texto="La actual deja de funcionar y se cierran sus sesiones."
+                            :accion="route('administracion.usuarios.contrasena', $usuario)" />
                     @endcan
                     @if ($usuario->deshabilitado_at)
                         @can('reactivar', $usuario)
-                            @include('acceso.usuarios.dialogo', ['id' => 'reactivar', 'boton' => 'Reactivar',
-                                'titulo' => "¿Reactivar a {$usuario->name}?", 'texto' => 'Recupera sus roles y recibe una contraseña temporal.',
-                                'accion' => route('administracion.usuarios.reactivar', $usuario)])
+                            <x-dialogo id="reactivar"
+                                boton="Reactivar"
+                                confirmar="Reactivar"
+                                :peligro="false"
+                                titulo="¿Reactivar a {{ $usuario->name }}?"
+                                texto="Recupera sus roles y recibe una contraseña temporal."
+                                :accion="route('administracion.usuarios.reactivar', $usuario)" />
                         @endcan
                     @else
                         @can('deshabilitar', $usuario)
-                            @include('acceso.usuarios.dialogo', ['id' => 'deshabilitar', 'boton' => 'Deshabilitar', 'motivo' => true,
-                                'titulo' => "¿Deshabilitar a {$usuario->name}?", 'texto' => 'No podrá entrar y se cierran sus sesiones. Conserva sus roles y su historial.',
-                                'accion' => route('administracion.usuarios.deshabilitar', $usuario)])
+                            <x-dialogo id="deshabilitar"
+                                boton="Deshabilitar"
+                                confirmar="Deshabilitar"
+                                :motivo="true"
+                                titulo="¿Deshabilitar a {{ $usuario->name }}?"
+                                texto="No podrá entrar y se cierran sus sesiones. Conserva sus roles y su historial."
+                                :accion="route('administracion.usuarios.deshabilitar', $usuario)" />
                         @endcan
                     @endif
                     @can('eliminar', $usuario)
-                        @include('acceso.usuarios.dialogo', ['id' => 'eliminar', 'boton' => 'Eliminar cuenta', 'motivo' => true, 'metodo' => 'DELETE',
-                            'titulo' => "¿Eliminar a {$usuario->name}?", 'texto' => 'Sale de la lista, pierde sus roles y no podrá entrar. El historial se conserva y su correo no se puede reutilizar. Solo quien pueda restaurar podrá recuperarla.',
-                            'accion' => route('administracion.usuarios.eliminar', $usuario)])
+                        <x-dialogo id="eliminar"
+                            boton="Eliminar cuenta"
+                            confirmar="Eliminar cuenta"
+                            :motivo="true"
+                            metodo="DELETE"
+                            titulo="¿Eliminar a {{ $usuario->name }}?"
+                            texto="Sale de la lista, pierde sus roles y no podrá entrar. El historial se conserva y su correo no se puede reutilizar. Solo quien pueda restaurar podrá recuperarla."
+                            :accion="route('administracion.usuarios.eliminar', $usuario)" />
                     @endcan
                 </div>
             </div>
@@ -58,7 +76,7 @@
                 @if ($asignables === null)
                     <p class="mb-0">{{ $usuario->roles->pluck('nombre')->implode(', ') ?: 'Sin roles.' }}</p>
                 @else
-                    <form method="POST" action="{{ route('administracion.usuarios.roles', $usuario) }}" onsubmit="return confirm('¿Guardar los roles de esta cuenta? Cambian sus permisos.')">
+                    <form method="POST" action="{{ route('administracion.usuarios.roles', $usuario) }}" id="form-roles">
                         @csrf
                         @method('PUT')
                         @foreach ($usuario->roles as $rol)
@@ -81,6 +99,12 @@
                         </fieldset>
                         <button type="submit" class="btn btn-primary">Guardar roles</button>
                     </form>
+                    <x-dialogo id="confirmar-roles"
+                        form="form-roles"
+                        :peligro="false"
+                        confirmar="Guardar roles"
+                        titulo="¿Guardar los roles de {{ $usuario->name }}?"
+                        texto="Cambian los permisos de esta cuenta." />
                 @endif
             </div>
         </div>
