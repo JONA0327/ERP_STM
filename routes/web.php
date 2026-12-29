@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\Acceso\AdministrarUsuarios;
 use App\Http\Controllers\Acceso\AuditoriaController;
 use App\Http\Controllers\Acceso\RolController;
+use App\Http\Controllers\Acceso\UsuarioController;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -17,7 +20,8 @@ Route::middleware('guest')->group(function () {
         $credenciales = $request->validate(['email' => 'required|string|email', 'password' => 'required|string']);
         $credenciales['email'] = Str::lower($credenciales['email']);
 
-        if (! Auth::attempt($credenciales, $request->boolean('remember'))) {
+        // Una contraseña temporal vencida falla igual que una incorrecta.
+        if (! Auth::attemptWhen($credenciales, fn (User $user) => ! $user->temporalVencida(), $request->boolean('remember'))) {
             throw ValidationException::withMessages(['email' => 'El email o la contraseña no son correctos.']);
         }
 
@@ -54,10 +58,35 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:acceso.auditoria.ver')
         ->name('administracion.auditoria');
 
-    Route::view('/administracion/usuarios', 'dashboard')
-        ->defaults('seccion', 'usuarios')
-        ->middleware('can:acceso.usuarios.ver')
-        ->name('administracion.usuarios');
+    // Las operaciones sobre una cuenta concreta pasan además por UserPolicy (antiescalada).
+    Route::prefix('administracion/usuarios')->controller(UsuarioController::class)->group(function () {
+        Route::get('/', 'index')->middleware('can:acceso.usuarios.ver')->name('administracion.usuarios');
+        Route::get('/crear', 'create')->middleware(['can:acceso.usuarios.crear', 'password.confirm'])->name('administracion.usuarios.crear');
+        Route::post('/', 'store')->middleware(['can:acceso.usuarios.crear', 'password.confirm'])->name('administracion.usuarios.guardar');
+        Route::get('/{usuario}', 'show')->middleware('can:acceso.usuarios.consultar')->name('administracion.usuarios.mostrar');
+        Route::get('/{usuario}/editar', 'edit')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.editar');
+        Route::put('/{usuario}', 'update')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.actualizar');
+        Route::post('/{usuario}/contrasena', 'restablecer')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.contrasena');
+        Route::put('/{usuario}/roles', 'roles')->middleware(['can:acceso.usuarios.asignar_roles', 'password.confirm'])->name('administracion.usuarios.roles');
+    });
+
+    Route::view('/cambiar-contrasena', 'auth.cambiar')->name('password.cambiar');
+    Route::put('/cambiar-contrasena', function (Request $request, AdministrarUsuarios $usuarios) {
+        $datos = $request->validate([
+            // Con este nombre Laravel ni la recorta ni la guarda en la sesión si algo falla.
+            'current_password' => ['bail', 'required', 'string'],
+            'password' => ['bail', 'required', 'string', 'min:8', 'max:72', 'confirmed', 'different:current_password', 'not_in:password'],
+        ], [
+            'password.different' => 'La contraseña nueva debe ser distinta de la actual.',
+            'password.confirmed' => 'Las contraseñas nuevas no coinciden.',
+            'password.not_in' => 'Elige una contraseña menos obvia.',
+            'password.min' => 'La contraseña nueva necesita al menos 8 caracteres.',
+        ]);
+        $usuarios->cambiarContrasena($request->user(), $datos['current_password'], $datos['password']);
+        $request->session()->regenerate(true);
+
+        return redirect()->route('dashboard')->with('estado', 'Contraseña cambiada.');
+    })->middleware('throttle:6,1')->name('password.actualizar');
 
     Route::view('/confirmar-contrasena', 'auth.confirmar')->name('password.confirm');
     Route::post('/confirmar-contrasena', function (Request $request) {

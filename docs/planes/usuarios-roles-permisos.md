@@ -1,6 +1,6 @@
 # Plan: usuarios, roles y permisos
 
-**Estado: fases 0 a 3 implementadas; las demás pendientes de autorización.**
+**Estado: fases 0 a 4 implementadas; las demás pendientes de autorización.**
 Requisitos: [especificación](../especificaciones/usuarios-roles-permisos.md). Base revisada: Laravel 13.49, PHP 8.4. Revisado por los agentes de negocio, arquitectura, datos, seguridad y calidad (lectura estática, sin ejecutar pruebas); sus correcciones están incorporadas.
 
 ## 1. Diagnóstico
@@ -281,7 +281,7 @@ Además: CSRF, recorrido de rutas protegidas y número de consultas constante en
 
 5. El motor es **MariaDB**. Las pruebas de concurrencia se ejecutan contra MariaDB.
 
-**Avance:** fase 0 ([folio 1](../implementaciones/1-base-segura.md)) y fase 1 ([folio 2](../implementaciones/2-nucleo-de-acceso.md)). La regla antiescalada pasó de la fase 1 a la 2. Fase 2 en el [folio 3](../implementaciones/3-gestion-de-roles.md) y fase 3 en el [folio 4](../implementaciones/4-matriz-de-permisos.md).
+**Avance:** fase 0 ([folio 1](../implementaciones/1-base-segura.md)) y fase 1 ([folio 2](../implementaciones/2-nucleo-de-acceso.md)). La regla antiescalada pasó de la fase 1 a la 2. Fase 2 en el [folio 3](../implementaciones/3-gestion-de-roles.md) fase 3 en el [folio 4](../implementaciones/4-matriz-de-permisos.md) y fase 4 en el [folio 5](../implementaciones/5-usuarios-y-contrasenas.md). Sin servidor de correo: contraseñas temporales entregadas en persona.
 
 Aprobado además: las reglas antiescalada sobre roles, eliminar un rol solo sin usuarios y auditoría visible solo al Superadministrador mientras no se conceda.
 

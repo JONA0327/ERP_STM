@@ -102,7 +102,7 @@ class AutorizacionTest extends TestCase
     public function test_toda_ruta_protegida_declara_su_permiso(): void
     {
         // Toda ruta nueva exige sesión y permiso, salvo que se añada aquí a propósito.
-        $sinPermiso = ['/', 'up', 'login', 'dashboard', 'logout', 'confirmar-contrasena', 'storage/{path}'];
+        $sinPermiso = ['/', 'up', 'login', 'dashboard', 'logout', 'confirmar-contrasena', 'cambiar-contrasena', 'storage/{path}'];
 
         foreach (Route::getRoutes() as $ruta) {
             if (in_array($ruta->uri(), $sinPermiso, true)) {

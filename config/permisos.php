@@ -9,7 +9,7 @@ $submodulo = fn (string $base, string $modulo, string $nombre, array $acciones) 
     "$base.$accion" => [
         'modulo' => $modulo,
         'submodulo' => ucfirst($nombre),
-        'etiqueta' => ucfirst($accion)." $nombre",
+        'etiqueta' => ucfirst(str_replace('_', ' ', $accion))." $nombre",
         'depende' => match ($accion) {
             'ver' => [],
             'consultar' => ["$base.ver"],
@@ -19,7 +19,7 @@ $submodulo = fn (string $base, string $modulo, string $nombre, array $acciones) 
 ])->all();
 
 return [
-    ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
+    ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'asignar_roles', 'eliminar']),
     ...$submodulo('acceso.roles', 'Acceso', 'roles', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
     ...$submodulo('acceso.auditoria', 'Acceso', 'auditoría', ['ver', 'consultar']),
 ];

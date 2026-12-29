@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 /** Toda escritura de roles: bloquea, vuelve a autorizar, cambia y audita en una sola transacción. */
 class AdministrarRoles
 {
+    use BloqueaAcceso;
+
     public function crear(User $actor, array $datos): Role
     {
         return $this->enTransaccion($actor, null, 'acceso.roles.crear', function () use ($datos) {
@@ -118,13 +120,7 @@ class AdministrarRoles
     private function enTransaccion(User $actor, ?Role $rol, string $habilidad, Closure $cambio): mixed
     {
         try {
-            return DB::transaction(function () use ($actor, $rol, $habilidad, $cambio) {
-                // Primer bloqueo de toda escritura de Acceso: serializa la administración.
-                Role::where('clave', Role::SUPERADMIN)->lockForUpdate()->sole();
-
-                // Actor y permisos se releen: pudieron revocarse después de entrar la petición.
-                $actor = User::withTrashed()->findOrFail($actor->id);
-                $actor->olvidarPermisos();
+            return $this->conAcceso($actor, function (User $actor) use ($rol, $habilidad, $cambio) {
                 $rol = $rol ? Role::lockForUpdate()->findOrFail($rol->id) : null;
                 Gate::forUser($actor)->authorize($habilidad, $rol ?? []);
 

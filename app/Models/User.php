@@ -40,7 +40,15 @@ class User extends Authenticatable
 
     public function tienePermiso(string $permiso): bool
     {
-        return $this->activo() && ($this->esSuperadministrador() || $this->concesiones()->contains('permiso', $permiso));
+        // Con la contraseña sin cambiar no se ejerce ningún permiso.
+        return $this->activo() && $this->debe_cambiar_desde === null
+            && ($this->esSuperadministrador() || $this->concesiones()->contains('permiso', $permiso));
+    }
+
+    /** Una contraseña temporal dura 72 horas. */
+    public function temporalVencida(): bool
+    {
+        return $this->debe_cambiar_desde?->lt(now()->subHours(72)) ?? false;
     }
 
     public function olvidarPermisos(): void
@@ -86,6 +94,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'ultima_conexion' => 'datetime',
             'deshabilitado_at' => 'datetime',
+            'debe_cambiar_desde' => 'datetime',
         ];
     }
 }

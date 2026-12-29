@@ -504,13 +504,14 @@
             </div>
 
             <div class="sidebar-profile-card">
-                <span class="sidebar-profile-link">
+                <a class="sidebar-profile-link" href="{{ route('password.cambiar') }}">
                     <span class="sidebar-profile-avatar">{{ mb_strtoupper(mb_substr(Auth::user()->name, 0, 1)) }}</span>
                     <span class="sidebar-profile-info">
                         <span class="sidebar-profile-name">{{ Auth::user()->name }}</span>
                         <span class="sidebar-profile-email">{{ Auth::user()->email }}</span>
+                        <span class="sidebar-profile-email"><u>Cambiar contraseña</u></span>
                     </span>
-                </span>
+                </a>
                 <a href="javascript:void(0);" class="sidebar-profile-logout" title="Cerrar sesión"
                     onclick="event.preventDefault();document.getElementById('logout-form').submit();">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none"
