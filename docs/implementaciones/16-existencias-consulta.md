@@ -14,16 +14,16 @@ La apertura podía aplicarse y revertirse, pero no había dónde consultar lo qu
 - La columna de carga y ese aviso exigen `inventario.apertura.consultar`. Por id solo se abren productos con existencias.
 - El lote generado `INI-fecha-consecutivo` sí se ve y contiene la fecha de corte: es el identificador del lote.
 - Solo lectura: no se editan saldos.
-- Permiso `inventario.existencias.consultar`; importes solo con `inventario.costos.consultar`. Quien no tiene nada que hacer en el inventario inicial entra directo a la consulta.
+- Permiso `inventario.existencias.consultar`; importes solo con `inventario.costos.consultar`. La tabla es la entrada de Existencias. La carga del Excel está en `/inventario/existencias/carga` (permiso `inventario.apertura.consultar`) y se abre con un botón. Sin permiso de consulta, la entrada solo muestra un aviso.
 - Sin migraciones ni dependencias.
 
 ## 16.3 Archivos
 - `app/Http/Controllers/Inventario/ExistenciasController.php`
-- `resources/views/inventario/existencias/consulta.blade.php` y `pestanas.blade.php` (nuevos), `index.blade.php`
+- `resources/views/inventario/existencias/index.blade.php` (tabla) y `carga.blade.php` (carga del Excel)
 - `routes/web.php`, `tests/Feature/ExistenciasTest.php`
 
 ## 16.4 Pruebas
-`tools/verificar.ps1`: 138 pruebas en verde. Revisión visual en escritorio y 360 px con datos inventados. No probado con teclado real ni lector de pantalla, ni medido con volumen.
+`tools/verificar.ps1`: 139 pruebas en verde. Revisión visual en escritorio y 360 px con datos inventados. No probado con teclado real ni lector de pantalla, ni medido con volumen.
 
 ## 16.5 Pendientes
 - Descarga a Excel de la consulta (no pedida).

@@ -1,182 +1,152 @@
 @php
     $costos = auth()->user()->can('inventario.costos.consultar');
-    $estados = ['error' => ['Error', 'danger'], 'espera' => ['Advertencia', 'warning'], 'pendiente' => ['Pendiente', 'info'], 'lista' => ['Listo', 'success'], 'aplicado' => ['Aplicado', 'primary'], 'revertido' => ['Revertido', 'secondary']];
-    $aplicada = $apertura?->estado === 'aplicado';
-    $porEntrar = $aplicada ? $totales['listos'] + $totales['pendientes'] : 0;
-    $pesos = fn (int $centavos) => number_format(intdiv($centavos, 100)).'.'.str_pad((string) ($centavos % 100), 2, '0', STR_PAD_LEFT);
+    $pesos = fn ($centavos) => $centavos === null ? '—' : number_format(intdiv((int) $centavos, 100)).'.'.str_pad((string) ((int) $centavos % 100), 2, '0', STR_PAD_LEFT);
+    // SQLite suma en coma flotante: se redondea a los 4 decimales de la columna.
+    $cantidad = fn ($valor) => (string) round((float) $valor, 4);
+    $fecha = fn (?string $valor) => $valor ? \Illuminate\Support\Carbon::parse($valor)->format('d/m/Y') : null;
 @endphp
 <x-layouts.dashboard seccion="existencias">
     <style>
-        .existencias .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1.25rem 0 1.5rem; }
-        .existencias .card-body p { margin-bottom: 1.25rem; }
-        .existencias .cifras div { border: 1px solid #e9ecef; border-radius: .75rem; padding: .75rem 1rem; }
-        .existencias .cifras dt { font-weight: 400; color: #6c757d; }
-        .existencias .cifras dd { margin: 0; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-        .existencias .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.25rem; }
+        .existencias .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.25rem; align-items: end; }
         .existencias .form-control { border-radius: .75rem; }
-        {{-- Etiquetas del mismo ancho y explicación en su columna: se leen de arriba abajo. --}}
-        .existencias .renglones td, .existencias .renglones tbody th { vertical-align: middle; }
+        .existencias .card-body p { margin-bottom: 1.25rem; }
+        .existencias .renglones tbody th a { white-space: nowrap; }
+        .existencias .renglones td, .existencias .renglones th { vertical-align: middle; }
+        .existencias .renglones .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .existencias .renglones .lote { max-width: 14rem; overflow-wrap: anywhere; }
-        .existencias .renglones .situacion { padding-left: 2rem; white-space: nowrap; }
-        .existencias .renglones .situacion .badge { display: inline-block; min-width: 7.5rem; padding-block: .4rem; text-align: center; }
-        .existencias .renglones .detalle { min-width: 20rem; font-size: .85rem; line-height: 1.35; color: #495057; }
     </style>
     <div class="container-fluid existencias">
-        @include('inventario.existencias.pestanas')
-        <x-auth.errors />
         @if (session('estado'))
             <div class="alert alert-success" role="status">{{ session('estado') }}</div>
         @endif
 
-        {{-- Aplicada, ya no se admite otra carga hasta revertirla. --}}
-        @if (! $aplicada)
-        @can('inventario.apertura.cargar')
-            <div class="card">
-                <div class="card-header"><h2 class="h5 mb-0">Inventario inicial</h2></div>
-                <div class="card-body">
-                    <p id="ayuda-archivo">Descarga la plantilla con tus productos, escribe lo contado (un renglón por lote) y súbela en .xlsx de hasta 2 MB. Se guarda como borrador: no suma existencias. Volver a subir reemplaza el borrador.</p>
-                    @can('inventario.productos.consultar')
-                        <p><a class="btn btn-secondary" href="{{ route('inventario.existencias.plantilla') }}">Descargar plantilla</a></p>
-                    @endcan
-                    <form method="POST" action="{{ route('inventario.existencias.cargar') }}" enctype="multipart/form-data" onsubmit="if (this.enviado) return false; this.enviado = true;">
-                        @csrf
-                        <div class="campos">
-                            <div class="form-group">
-                                <label for="archivo">Archivo de Excel</label>
-                                <input type="file" class="form-control-file" id="archivo" name="archivo" accept=".xlsx" required aria-describedby="ayuda-archivo">
-                            </div>
-                            <div class="form-group">
-                                <label for="fecha_conteo">Fecha del conteo</label>
-                                <input type="date" class="form-control" id="fecha_conteo" name="fecha_conteo" max="{{ now(config('app.zona_negocio'))->toDateString() }}" value="{{ old('fecha_conteo', $apertura?->fecha_conteo->toDateString()) }}" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="fecha_corte">Fecha de corte</label>
-                                <input type="date" class="form-control" id="fecha_corte" name="fecha_corte" max="{{ now(config('app.zona_negocio'))->toDateString() }}" value="{{ old('fecha_corte', $apertura?->fecha_corte->toDateString()) }}" required aria-describedby="ayuda-corte">
-                                <small class="form-text text-muted" id="ayuda-corte">El saldo incluye todo hasta el cierre de ese día.</small>
-                            </div>
-                            <div class="form-group">
-                                <label for="observaciones">Observaciones (opcional)</label>
-                                <input type="text" class="form-control" id="observaciones" name="observaciones" maxlength="500" value="{{ old('observaciones', $apertura?->observaciones) }}">
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-primary">{{ in_array($apertura?->estado, ['borrador', 'aprobado'], true) ? 'Reemplazar borrador' : 'Cargar y simular' }}</button>
-                    </form>
-                </div>
+        @can('inventario.apertura.consultar')
+            <div class="d-flex flex-wrap justify-content-end align-items-center mb-3" style="gap: 1rem;">
+                @if (in_array($ultima?->estado, ['borrador', 'aprobado'], true))
+                    <span>Hay un archivo cargado que todavía no se ha sumado.</span>
+                    <a class="btn btn-primary" href="{{ route('inventario.existencias.carga') }}">Revisar y aplicar</a>
+                @elseif ($ultima?->estado === 'aplicado')
+                    <a class="btn btn-light border" href="{{ route('inventario.existencias.carga') }}">Inventario inicial</a>
+                @elsecan('inventario.apertura.cargar')
+                    <a class="btn btn-primary" href="{{ route('inventario.existencias.carga') }}">Cargar Excel</a>
+                @else
+                    <a class="btn btn-light border" href="{{ route('inventario.existencias.carga') }}">Inventario inicial</a>
+                @endif
             </div>
         @endcan
-        @endif
 
-        @if ($apertura)
-            <div class="card">
-                <div class="card-header"><h2 class="h5 mb-0" id="titulo-simulacion">{{ ['borrador' => 'Simulación del borrador', 'aprobado' => 'Apertura aprobada, por aplicar', 'aplicado' => 'Inventario inicial aplicado', 'revertido' => 'Apertura revertida'][$apertura->estado] }}</h2></div>
-                <div class="card-body">
-                    <p>{{ $apertura->archivo_nombre }} · conteo {{ $apertura->fecha_conteo->format('d/m/Y') }} · corte {{ $apertura->fecha_corte->format('d/m/Y') }} · cargó {{ $apertura->cargadaPor?->name }}. <strong>{{ ['aplicado' => 'Los renglones «Aplicado» ya están en las existencias.', 'revertido' => 'Sus existencias se revirtieron y están en cero.'][$apertura->estado] ?? 'Nada de esto está sumado a las existencias.' }}</strong></p>
+        @if ($filas === null)
+            <div class="card"><div class="card-body">No tienes permiso para consultar las existencias.</div></div>
+        @else
+        <div class="card">
+            <div class="card-header"><h2 class="h5 mb-0" id="titulo-consulta">{{ $producto ? "Partidas de $producto->no_parte" : 'Existencias por producto' }}</h2></div>
+            <div class="card-body">
+                @if ($producto)
+                    <p>{{ $producto->descripcion }} · <a href="{{ route('inventario.existencias', array_filter($filtros, 'strlen')) }}">Volver a todos los productos</a></p>
+                @endif
+                @if ($sinSumar)
+                    <div class="alert alert-warning">{{ $sinSumar === 1 ? '1 renglón del inventario inicial todavía no está sumado' : "$sinSumar renglones del inventario inicial todavía no están sumados" }} aquí. <a class="alert-link" href="{{ route('inventario.existencias.carga') }}">Ver el inventario inicial</a></div>
+                @endif
 
-                    <div class="d-flex flex-wrap" style="gap: .5rem;">
-                        @if ($apertura->estado === 'borrador')
-                            @if (auth()->user()->can('inventario.apertura.aprobar') && $costos)
-                                @if ($totales['con_error'])
-                                    <p>Para aprobar, corrige o quita los renglones con error y vuelve a subir el archivo.</p>
-                                @else
-                                    <x-dialogo id="aprobar" boton="Aprobar" confirmar="Aprobar" :peligro="false" clase="btn btn-primary mb-3"
-                                        titulo="¿Aprobar esta apertura?"
-                                        :texto="'Entrarían '.$totales['piezas'].' piezas por $'.$pesos($totales['importe_centavos']).' MXN. En espera: '.$totales['en_espera'].' renglones. Los que no tienen No. Parte quedarán fuera. Aprobar no suma existencias todavía.'"
-                                        :accion="route('inventario.existencias.aprobar')" :campos="['revision' => $revision]" />
-                                @endif
-                            @endif
-                        @elseif ($apertura->estado === 'aprobado')
-                            @can('inventario.apertura.aplicar')
-                                <x-dialogo id="aplicar" boton="Aplicar al inventario" confirmar="Aplicar" :peligro="false" clase="btn btn-primary mb-3"
-                                    titulo="¿Aplicar al inventario?"
-                                    :texto="'Se suman '.$totales['piezas'].' piezas a las existencias. Después solo se deshace revirtiendo.'"
-                                    :accion="route('inventario.existencias.aplicar')" :campos="['revision' => $revision]" />
-                            @endcan
-                        @elseif ($aplicada)
-                            @if ($porEntrar && auth()->user()->can('inventario.apertura.aprobar') && auth()->user()->can('inventario.apertura.aplicar'))
-                                <x-dialogo id="en-espera" boton="Aplicar renglones listos" confirmar="Aplicar" :peligro="false" clase="btn btn-primary mb-3"
-                                    titulo="¿Sumar los renglones que esperaban?"
-                                    :texto="'Son '.$porEntrar.' renglones. Confirma que lo contado sigue siendo correcto: mientras esperaban no se registraron sus movimientos.'"
-                                    :accion="route('inventario.existencias.en-espera')" :campos="['revision' => $revision]" />
-                            @endif
-                            @can('inventario.apertura.revertir')
-                                <x-dialogo id="revertir" boton="Revertir" confirmar="Revertir" :motivo="true" clase="btn btn-light border mb-3"
-                                    titulo="¿Revertir el inventario inicial?"
-                                    texto="Todas sus existencias quedan en cero. El historial se conserva y podrás cargar otro archivo."
-                                    :accion="route('inventario.existencias.revertir')" :campos="['revision' => $marca]" />
-                            @endcan
-                        @endif
+                <form method="GET" action="{{ route('inventario.existencias') }}" class="filtros">
+                    @if ($producto)<input type="hidden" name="producto" value="{{ $producto->id }}">@endif
+                    <div class="form-group">
+                        <label for="q">No. Parte o descripción</label>
+                        <input type="search" class="form-control" id="q" name="q" value="{{ $filtros['q'] }}">
                     </div>
-                    <dl class="cifras">
-                        @if ($aplicada)
-                            <div><dt>Aplicados con datos pendientes</dt><dd>{{ $totales['aplicados_pendientes'] }}</dd></div>
-                        @endif
-                        @if ($enInventario)
-                            <div><dt>En inventario (piezas)</dt><dd>{{ (float) $enInventario->piezas }}</dd></div>
-                            @if ($costos)
-                                <div><dt>En inventario (MXN)</dt><dd>{{ $pesos((int) $enInventario->centavos) }}</dd></div>
-                            @endif
-                        @endif
-                        <div><dt>Listos</dt><dd>{{ $totales['listos'] }}</dd></div>
-                        <div><dt>Con datos pendientes</dt><dd>{{ $totales['pendientes'] }}</dd></div>
-                        <div><dt>En espera de alta</dt><dd>{{ $totales['en_espera'] }}</dd></div>
-                        <div><dt>Con error</dt><dd>{{ $totales['con_error'] }}</dd></div>
-                        <div><dt>Piezas que entrarían</dt><dd>{{ $totales['piezas'] }}</dd></div>
-                        <div><dt>Piezas en espera</dt><dd>{{ $totales['piezas_en_espera'] }}</dd></div>
-                        @if ($costos)
-                            <div><dt>Valor que entraría (MXN)</dt><dd>{{ $pesos($totales['importe_centavos']) }}</dd></div>
-                        @endif
-                    </dl>
+                    <div class="form-group">
+                        <label for="origen">Origen</label>
+                        <select class="form-control" id="origen" name="origen">
+                            <option value="">Todos</option>
+                            @foreach ($origenes as $clave => $nombre)
+                                <option value="{{ $clave }}" @selected($filtros['origen'] === $clave)>{{ $nombre }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="pendientes">Datos</label>
+                        <select class="form-control" id="pendientes" name="pendientes">
+                            <option value="">Todos</option>
+                            <option value="1" @selected($filtros['pendientes'])>Con datos pendientes</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><button type="submit" class="btn btn-primary">Filtrar</button></div>
+                </form>
 
-                    <p>
-                        Mostrar:
-                        @foreach (['' => ['Todos', null]] + $estados as $clave => [$nombre])
-                            <a class="btn btn-sm {{ (string) $ver === $clave ? 'btn-primary' : 'btn-light border' }} mb-1" href="{{ route('inventario.existencias', array_filter(['ver' => $clave])) }}" @if ((string) $ver === $clave) aria-current="page" @endif>{{ $nombre }}</a>
-                        @endforeach
-                        <a class="btn btn-sm btn-link" href="{{ route('inventario.existencias.observaciones') }}">Descargar observaciones</a>
-                    </p>
+                <p>
+                    <strong>{{ $cantidad($total->piezas) }}</strong> piezas
+                    @if ($costos) · <strong>{{ $pesos($total->centavos) }}</strong> MXN @if ((float) $total->sin_costo) ({{ $cantidad($total->sin_costo) }} piezas sin costo, no sumadas) @endif @endif
+                </p>
 
-                    <div class="table-responsive" role="region" aria-labelledby="titulo-simulacion" tabindex="0">
-                        <table class="table table-sm renglones">
+                <div class="table-responsive" role="region" aria-labelledby="titulo-consulta" tabindex="0">
+                    <table class="table table-sm renglones">
+                        @if ($producto)
                             <thead>
                                 <tr>
-                                    <th scope="col">Fila</th><th scope="col">No. Parte</th><th scope="col">Cantidad</th><th scope="col">Lote</th><th scope="col">Pedimento</th><th scope="col">Fecha de aduana</th>
-                                    @if ($costos)<th scope="col" class="text-right">Importe MXN</th>@endif
-                                    <th scope="col" class="situacion">Situación</th><th scope="col">Detalle</th>
+                                    <th scope="col">Lote</th><th scope="col">Origen</th><th scope="col">Pedimento</th><th scope="col">Fecha de aduana</th><th scope="col">Factura</th>@if ($verApertura)<th scope="col">Carga</th>@endif<th scope="col" class="numero">Cantidad</th>
+                                    @if ($costos)<th scope="col" class="numero">Unitario MXN</th><th scope="col" class="numero">Importe MXN</th>@endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($filas as $fila)
+                                    @php
+                                        // La misma condición del filtro «con datos pendientes».
+                                        $faltan = array_keys(array_filter([
+                                            'fecha de aduana' => ! $fila->fecha_aduana,
+                                            'pedimento' => $producto->usa_pedimento && ! $fila->pedimento,
+                                            'lote' => $producto->usa_lote && preg_match('/^INI-\d{8}-\d{5}/', (string) $fila->lote),
+                                            'costo' => $costos && ! (float) $fila->costo_unitario_mxn,
+                                        ]));
+                                    @endphp
+                                    <tr>
+                                        <th scope="row" class="lote">{{ $fila->lote }} @if ($fila->reservada)<span class="badge badge-warning">Reservada</span>@endif
+                                            @if ($faltan)<div class="small text-muted font-weight-normal">Falta: {{ implode(', ', $faltan) }}</div>@endif
+                                        </th>
+                                        <td>{{ $origenes[$fila->origen] ?? $fila->origen }}</td>
+                                        <td>{{ $fila->pedimento ?? '—' }}</td>
+                                        <td>{{ $fecha($fila->fecha_aduana) ?? $fila->anio_aduana ?? '—' }}</td>
+                                        <td>{{ $fila->factura_folio ?? '—' }} @if ($fila->fecha_factura)<div class="text-muted small">{{ $fecha($fila->fecha_factura) }}</div>@endif</td>
+                                        @if ($verApertura)
+                                            <td>@if ($fila->fecha_corte)Corte {{ $fecha($fila->fecha_corte) }}<div class="text-muted small">{{ $fila->archivo_nombre }}, fila {{ $fila->fila }}</div>@else — @endif</td>
+                                        @endif
+                                        <td class="numero">{{ $cantidad($fila->cantidad_disponible) }}</td>
+                                        @if ($costos)
+                                            <td class="numero">{{ $fila->costo_unitario_mxn === null ? '—' : number_format((float) $fila->costo_unitario_mxn, 2) }}</td>
+                                            <td class="numero">{{ $pesos($fila->importe_disponible_centavos) }}</td>
+                                        @endif
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="9">No hay existencias con estos filtros.</td></tr>
+                                @endforelse
+                            </tbody>
+                        @else
+                            <thead>
+                                <tr>
+                                    <th scope="col">No. Parte</th><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col" class="numero">Partidas</th><th scope="col" class="numero">Cantidad</th><th scope="col" class="numero">Reservada</th>
+                                    @if ($costos)<th scope="col" class="numero">Importe MXN</th>@endif
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse ($filas as $fila)
                                     <tr>
-                                        <th scope="row">{{ $fila['fila'] }}</th>
-                                        <td>{{ $fila['datos']['no_parte'] }}</td>
-                                        <td>{{ $fila['cantidad'] }}</td>
-                                        <td class="lote">{{ $fila['datos']['lote'] }}</td>
-                                        <td>{{ $fila['datos']['pedimento'] }}</td>
-                                        <td>{{ $fila['fecha_aduana'] ? \Illuminate\Support\Carbon::parse($fila['fecha_aduana'])->format('d/m/Y') : $fila['anio_aduana'] }}</td>
-                                        @if ($costos)<td class="text-right">{{ $fila['importe'] === null || $fila['estado'] === 'espera' ? '—' : $pesos($fila['importe']) }}</td>@endif
-                                        <td class="situacion"><span class="badge badge-{{ $estados[$fila['estado']][1] }}">{{ $estados[$fila['estado']][0] }}</span></td>
-                                        <td class="detalle">
-                                            @if (! $costos && array_intersect_key($fila['errores'], array_flip(\App\Actions\Inventario\ImportarApertura::COSTOS)))
-                                                <div>Hay un problema en los costos: revísalo con quien tenga ese permiso.</div>
-                                            @endif
-                                            @foreach ([...$fila['errores'], ...$fila['avisos']] as $campo => $mensaje)
-                                                @if ($costos || ! in_array($campo, \App\Actions\Inventario\ImportarApertura::COSTOS, true))
-                                                    <div>{{ $mensaje }}</div>
-                                                @endif
-                                            @endforeach
-                                        </td>
+                                        <th scope="row"><a href="{{ route('inventario.existencias', ['producto' => $fila->id] + array_filter($filtros, 'strlen')) }}">{{ $fila->no_parte }}</a></th>
+                                        <td>{{ $fila->descripcion }}</td>
+                                        <td>{{ $fila->categoria }}</td>
+                                        <td class="numero">{{ $fila->partidas }}</td>
+                                        <td class="numero">{{ $cantidad($fila->piezas) }}</td>
+                                        <td class="numero">{{ $cantidad($fila->reservadas) }}</td>
+                                        @if ($costos)<td class="numero">{{ $pesos($fila->centavos) }}</td>@endif
                                     </tr>
                                 @empty
-                                    <tr><td colspan="9">No hay renglones en esta situación.</td></tr>
+                                    <tr><td colspan="7">No hay existencias con estos filtros.</td></tr>
                                 @endforelse
                             </tbody>
-                        </table>
-                    </div>
-                    {{ $filas->links() }}
+                        @endif
+                    </table>
                 </div>
+                {{ $filas->links() }}
             </div>
-        @elseif (auth()->user()->cannot('inventario.apertura.cargar'))
-            <div class="card"><div class="card-body"><p class="mb-0">Todavía no hay existencias registradas.</p></div></div>
+        </div>
         @endif
     </div>
 </x-layouts.dashboard>

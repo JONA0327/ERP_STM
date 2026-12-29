@@ -85,7 +85,7 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('inventario/existencias')->controller(ExistenciasController::class)->middleware('can:inventario.existencias.ver')->group(function () {
         Route::get('/', 'index')->name('inventario.existencias');
-        Route::get('/consulta', 'consulta')->middleware('can:inventario.existencias.consultar')->name('inventario.existencias.consulta');
+        Route::get('/carga', 'carga')->middleware('can:inventario.apertura.consultar')->name('inventario.existencias.carga');
         Route::get('/plantilla', 'plantilla')->middleware(['can:inventario.apertura.consultar', 'can:inventario.productos.consultar'])->name('inventario.existencias.plantilla');
         Route::post('/cargar', 'cargar')->middleware(['can:inventario.apertura.cargar', 'can:inventario.costos.consultar', 'throttle:20,1,apertura'])->name('inventario.existencias.cargar');
         // Cada paso que mueve existencias pide la contraseña.

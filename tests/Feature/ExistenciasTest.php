@@ -143,14 +143,14 @@ class ExistenciasTest extends TestCase
             $this->fila(['cantidad' => 3, 'costo_mxn' => 10.333333, 'descripcion' => 'x']),
             ['no_parte' => 'A-1', 'descripcion' => 'Sin contar', 'categoria' => 'Componente'],
             $this->fila(['cantidad' => 0]),
-        ])->assertRedirect(self::URL)->assertSessionHasNoErrors();
+        ])->assertRedirect(self::URL.'/carga')->assertSessionHasNoErrors();
 
         $resultado = $this->resultado();
         $this->assertSame(['lista'], array_column($resultado, 'estado'));
         $this->assertSame([2 => 3100], array_column($resultado, 'importe', 'fila'));
         $this->assertSame('2024-03-15', $resultado[0]['fecha_aduana']);
         $this->assertSame([0, 0], [DB::table('inventario_partidas')->count(), DB::table('inventario_movimientos')->count()]);
-        $this->get(self::URL)->assertOk()->assertSee('31.00')->assertSee('A-1')->assertSee('<details  open', false);
+        $this->get(self::URL.'/carga')->assertOk()->assertSee('31.00')->assertSee('A-1')->assertSee('<details  open', false);
 
         $evento = Auditoria::where('accion', 'apertura.cargada')->sole();
         $this->assertSame(3100, $evento->despues['importe_centavos']);
@@ -164,7 +164,7 @@ class ExistenciasTest extends TestCase
         $this->cargar([$this->fila(), $this->fila(['no_parte' => 'NUEVO', 'cantidad' => 5]), $this->fila(['no_parte' => null])]);
 
         $this->assertSame(['lista', 'espera', 'espera'], array_column($this->resultado(), 'estado'));
-        $this->get(self::URL)->assertSee('Advertencia')->assertSee('NUEVO')->assertSee('no está dado de alta')->assertSee('201.00');
+        $this->get(self::URL.'/carga')->assertSee('Advertencia')->assertSee('NUEVO')->assertSee('no está dado de alta')->assertSee('201.00');
 
         $this->producto('nuevo');
         $this->assertSame(['lista', 'lista', 'espera'], array_column($this->resultado(), 'estado'));
@@ -211,7 +211,7 @@ class ExistenciasTest extends TestCase
         $resultado = $this->resultado();
         $this->assertSame(array_fill(0, 10, 'error'), array_column($resultado, 'estado'));
         $this->assertSame(range(2, 11), array_column($resultado, 'fila'));
-        $this->get(self::URL.'?ver=error')->assertSee('Cantidad contada');
+        $this->get(self::URL.'/carga?ver=error')->assertSee('Cantidad contada');
     }
 
     public function test_reemplazar_no_duplica_y_conserva_los_archivos(): void
@@ -259,7 +259,7 @@ class ExistenciasTest extends TestCase
         $this->cargar([$this->fila(['costo_mxn' => 4321.5]), $this->fila(['no_parte' => 'Z', 'costo_eur' => 'abc'])]);
 
         $this->actingAs($this->con('existencias.ver', 'apertura.ver', 'apertura.consultar'));
-        $this->get(self::URL)->assertOk()->assertSee('A-1')->assertDontSee('8,643.00')->assertDontSee('4321.5')->assertDontSee('MXN')->assertSee('Hay un problema en los costos');
+        $this->get(self::URL.'/carga')->assertOk()->assertSee('A-1')->assertDontSee('8,643.00')->assertDontSee('4321.5')->assertDontSee('MXN')->assertSee('Hay un problema en los costos');
         $descarga = $this->get(self::URL.'/observaciones')->assertOk();
         $reader = new Reader;
         $reader->open($descarga->baseResponse->getFile()->getPathname());
@@ -311,7 +311,7 @@ class ExistenciasTest extends TestCase
         $this->cargar([$this->fila(['cantidad' => 999999999, 'costo_mxn' => 999999999]), $this->fila(['fecha_aduana' => '1905'])])
             ->assertSessionHasNoErrors();
         $this->assertSame(['error', 'error'], array_column($this->resultado(), 'estado'));
-        $this->get(self::URL)->assertOk();
+        $this->get(self::URL.'/carga')->assertOk();
     }
 
     public function test_el_archivo_de_observaciones_no_reemplaza_el_borrador(): void
@@ -361,7 +361,7 @@ class ExistenciasTest extends TestCase
     /** El identificador que viaja oculto en el botón de la pantalla. */
     private function revision(): string
     {
-        preg_match('/name="revision" value="([^"]+)"/', $this->get(self::URL)->getContent(), $encontrado);
+        preg_match('/name="revision" value="([^"]+)"/', $this->get(self::URL.'/carga')->getContent(), $encontrado);
 
         return $encontrado[1] ?? 'ninguna';
     }
@@ -425,7 +425,7 @@ class ExistenciasTest extends TestCase
         $this->assertSame('2026-01-31', substr(DB::table('inventario_movimientos')->value('fecha_efectiva'), 0, 10));
         $this->assertSame(1, Auditoria::where('accion', 'apertura.aplicada')->count());
 
-        $this->get(self::URL)->assertOk()->assertSee('Aplicado')->assertSee('En inventario');
+        $this->get(self::URL.'/carga')->assertOk()->assertSee('Aplicado')->assertSee('En inventario');
         $this->cargar([$this->fila()])->assertSessionHasErrors('archivo');
     }
 
@@ -460,7 +460,7 @@ class ExistenciasTest extends TestCase
         $this->paso('aplicar-en-espera')->assertSessionHasErrors('apertura');
 
         $this->producto('NUEVO');
-        $this->get(self::URL)->assertSee('Aplicar renglones listos');
+        $this->get(self::URL.'/carga')->assertSee('Aplicar renglones listos');
         $this->paso('aplicar-en-espera')->assertSessionHasNoErrors();
         $this->paso('aplicar-en-espera')->assertSessionHasErrors('apertura');
 
@@ -569,7 +569,7 @@ class ExistenciasTest extends TestCase
     {
         $this->producto('A-1');
         $admin = $this->aplicada([$this->fila(['costo_mxn' => null])]);
-        $this->get(self::URL.'?ver=pendiente')->assertSee('Aplicados con datos pendientes')->assertSee('Falta el costo de apertura');
+        $this->get(self::URL.'/carga?ver=pendiente')->assertSee('Aplicados con datos pendientes')->assertSee('Falta el costo de apertura');
 
         DB::table('inventario_movimientos')->insert([
             'partida_id' => $this->partidas()[0]->id, 'tipo' => 'salida', 'cantidad' => -1,
@@ -629,7 +629,7 @@ class ExistenciasTest extends TestCase
             $this->fila(['no_parte' => 'SIN-ALTA', 'cantidad' => 9]),
         ]);
 
-        $this->get(self::URL.'/consulta')->assertOk()
+        $this->get(self::URL)->assertOk()
             ->assertSeeInOrder(['A-1', 'Pieza A-1', '350.00', 'B-2'])
             ->assertSee('703.50')
             ->assertSee('1,053.50')
@@ -637,18 +637,18 @@ class ExistenciasTest extends TestCase
             ->assertDontSee('SIN-ALTA');
 
         $id = Producto::where('no_parte', 'A-1')->value('id');
-        $this->get(self::URL."/consulta?producto=$id")->assertOk()
+        $this->get(self::URL."?producto=$id")->assertOk()
             ->assertSee(['EMB-1', 'EMB-2', 'Inventario inicial', '15/03/2024', '31/01/2026', 'Reservada'])
             ->assertDontSee('EMB-3');
 
-        $this->get(self::URL.'/consulta?q=b-2')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
+        $this->get(self::URL.'?q=b-2')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
         // B-2 usa pedimento y no lo trae.
-        $this->get(self::URL.'/consulta?pendientes=1')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
+        $this->get(self::URL.'?pendientes=1')->assertSee('Pieza B-2')->assertDontSee('Pieza A-1');
         // Con el alta hecha, el renglón sigue sin sumar y el aviso se mantiene.
         $this->producto('SIN-ALTA');
-        $this->get(self::URL.'/consulta')->assertSee('1 renglón del inventario inicial todavía no está sumado');
-        $this->get(self::URL.'/consulta?origen=RECEPCION_OC')->assertSee('No hay existencias');
-        $this->get(self::URL.'/consulta?origen[]=x&q[]=y&producto=abc')->assertOk();
+        $this->get(self::URL)->assertSee('1 renglón del inventario inicial todavía no está sumado');
+        $this->get(self::URL.'?origen=RECEPCION_OC')->assertSee('No hay existencias');
+        $this->get(self::URL.'?origen[]=x&q[]=y&producto=abc')->assertOk();
     }
 
     public function test_la_consulta_exige_permiso_y_oculta_los_costos(): void
@@ -658,26 +658,27 @@ class ExistenciasTest extends TestCase
         $id = Producto::value('id');
 
         $this->actingAs($this->con('existencias.ver'));
-        $this->get(self::URL.'/consulta')->assertForbidden();
+        $this->get(self::URL)->assertOk()->assertSee('No tienes permiso para consultar')->assertDontSee('A-1');
 
         $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
-        // Sin nada que hacer en el inventario inicial, la entrada lleva directo a la consulta.
-        $this->get(self::URL)->assertRedirect(self::URL.'/consulta');
+        // La tabla es la entrada; la carga es otra pantalla, con su permiso.
+        $this->get(self::URL.'/carga')->assertForbidden();
+        $this->get(self::URL)->assertDontSee('Cargar Excel')->assertDontSee('/existencias/carga');
 
         foreach (['', "?producto=$id"] as $query) {
-            $this->get(self::URL."/consulta$query")->assertOk()
+            $this->get(self::URL.$query)->assertOk()
                 ->assertSee('A-1')
                 ->assertDontSee('MXN')->assertDontSee('4,321')->assertDontSee('costo');
         }
 
         // Sin permiso sobre el inventario inicial no se ve de qué carga salió.
-        $this->get(self::URL."/consulta?producto=$id")->assertDontSee('existencias.xlsx')->assertDontSee('Carga')->assertDontSee('Corte ');
+        $this->get(self::URL."?producto=$id")->assertDontSee('existencias.xlsx')->assertDontSee('Carga')->assertDontSee('Corte ');
         // Pedir por id un producto sin existencias no muestra el catálogo.
         $otro = $this->producto('OCULTO-9')->id;
-        $this->get(self::URL."/consulta?producto=$otro")->assertDontSee('OCULTO-9');
+        $this->get(self::URL."?producto=$otro")->assertDontSee('OCULTO-9');
 
         // El filtro de pendientes no delata cuáles tienen costo en cero.
-        $this->get(self::URL.'/consulta?pendientes=1')->assertSee('No hay existencias');
+        $this->get(self::URL.'?pendientes=1')->assertSee('No hay existencias');
     }
 
     public function test_lo_revertido_no_aparece_en_la_consulta(): void
@@ -686,7 +687,7 @@ class ExistenciasTest extends TestCase
         $this->aplicada([$this->fila()]);
         $this->paso('revertir', ['motivo' => 'prueba', 'revision' => AplicarApertura::marca(Apertura::sole())]);
 
-        $this->get(self::URL.'/consulta')->assertSee('No hay existencias')->assertDontSee('Pieza A-1');
+        $this->get(self::URL)->assertSee('No hay existencias')->assertDontSee('Pieza A-1');
     }
 
     public function test_la_consulta_suma_origenes_y_dice_que_le_falta_a_cada_partida(): void
@@ -699,12 +700,26 @@ class ExistenciasTest extends TestCase
             'cantidad_original' => 5, 'cantidad_disponible' => 5,
         ]);
 
-        $this->get(self::URL.'/consulta')->assertSeeInOrder(['7', 'piezas', '200.00', '5 piezas sin costo']);
-        $this->get(self::URL."/consulta?producto=$id")->assertSee('Falta: fecha de aduana, lote, costo');
-        $this->get(self::URL."/consulta?producto=$id&origen=COMPRA_DIRECTA")->assertSee('INI-20260131-00099')->assertDontSee('INI-2025-A');
-        $this->get(self::URL."/consulta?producto=$id&origen=INVENTARIO_INICIAL")->assertSee('INI-2025-A')->assertDontSee('Falta:');
+        $this->get(self::URL)->assertSeeInOrder(['7', 'piezas', '200.00', '5 piezas sin costo']);
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de aduana, lote, costo');
+        $this->get(self::URL."?producto=$id&origen=COMPRA_DIRECTA")->assertSee('INI-20260131-00099')->assertDontSee('INI-2025-A');
+        $this->get(self::URL."?producto=$id&origen=INVENTARIO_INICIAL")->assertSee('INI-2025-A')->assertDontSee('Falta:');
 
         $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
-        $this->get(self::URL."/consulta?producto=$id")->assertSee('Falta: fecha de aduana, lote')->assertDontSee('costo');
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de aduana, lote')->assertDontSee('costo');
+    }
+
+    public function test_la_entrada_es_la_tabla_y_la_carga_va_en_otra_pantalla(): void
+    {
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->producto('A-1');
+        $this->get(self::URL)->assertSee('Cargar Excel')->assertDontSee('name="archivo"', false);
+
+        $this->cargar([$this->fila()])->assertRedirect(self::URL.'/carga');
+        $this->get(self::URL)->assertSee('todavía no se ha sumado')->assertSee('Revisar y aplicar');
+        $this->paso('aprobar')->assertRedirect(self::URL.'/carga');
+        // Ya sumado, se vuelve a la tabla.
+        $this->paso('aplicar')->assertRedirect(self::URL);
+        $this->get(self::URL)->assertSee('Pieza A-1')->assertSee('Inventario inicial')->assertDontSee('Cargar Excel');
     }
 }

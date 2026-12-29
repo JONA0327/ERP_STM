@@ -27,15 +27,8 @@ class ExistenciasController extends Controller
 
     private const ORIGENES = ['INVENTARIO_INICIAL' => 'Inventario inicial', 'RECEPCION_OC' => 'Recepción de orden de compra', 'COMPRA_DIRECTA' => 'Compra directa'];
 
-    public function index(Request $request, ImportarApertura $importar, AplicarApertura $aplicar): View|RedirectResponse
+    public function carga(Request $request, ImportarApertura $importar, AplicarApertura $aplicar): View
     {
-        // Sin nada que hacer en el inventario inicial, lo útil es la consulta.
-        $usuario = $request->user();
-
-        if ($usuario->cannot('inventario.apertura.consultar') && $usuario->cannot('inventario.apertura.cargar') && $usuario->can('inventario.existencias.consultar')) {
-            return to_route('inventario.existencias.consulta');
-        }
-
         $apertura = $request->user()->can('inventario.apertura.consultar') ? Apertura::with('cargadaPor')->latest('id')->first() : null;
         $resultado = $apertura ? $importar->analizar($apertura) : [];
         $ver = $request->query('ver');
@@ -45,7 +38,7 @@ class ExistenciasController extends Controller
             || ($ver === 'pendiente' && $fila['estado'] === 'aplicado' && $fila['avisos'] !== []))) : $resultado;
         $pagina = LengthAwarePaginator::resolveCurrentPage();
 
-        return view('inventario.existencias.index', [
+        return view('inventario.existencias.carga', [
             'apertura' => $apertura,
             'revision' => $apertura ? $aplicar->huella($apertura, $resultado) : null,
             'marca' => $apertura ? AplicarApertura::marca($apertura) : null,
@@ -62,12 +55,18 @@ class ExistenciasController extends Controller
     }
 
     /** Lo que hay hoy, sumando partidas: por producto, o las partidas de uno. Solo lectura. */
-    public function consulta(Request $request, ImportarApertura $importar): View
+    public function index(Request $request, ImportarApertura $importar): View
     {
+        $verApertura = $request->user()->can('inventario.apertura.consultar');
+        $ultima = $verApertura ? Apertura::latest('id')->first() : null;
+
+        if ($request->user()->cannot('inventario.existencias.consultar')) {
+            return view('inventario.existencias.index', ['filas' => null, 'ultima' => $ultima]);
+        }
+
         $texto = fn (string $campo) => is_string($request->query($campo)) ? trim($request->query($campo)) : '';
         $filtros = ['q' => $texto('q'), 'origen' => array_key_exists($texto('origen'), self::ORIGENES) ? $texto('origen') : '', 'pendientes' => $texto('pendientes') === '1' ? '1' : ''];
         $costos = $request->user()->can('inventario.costos.consultar');
-        $verApertura = $request->user()->can('inventario.apertura.consultar');
         // Solo productos con existencias: por id no se recorre el catálogo.
         $producto = ctype_digit($texto('producto')) ? Producto::whereKey($texto('producto'))
             ->whereIn('id', DB::table('inventario_partidas')->where('cantidad_disponible', '>', 0)->select('producto_id'))->first() : null;
@@ -103,10 +102,11 @@ class ExistenciasController extends Controller
                 ->selectRaw('count(*) as partidas, sum(cantidad_disponible) as piezas, sum(case when reservada then cantidad_disponible else 0 end) as reservadas, sum(importe_disponible_centavos) as centavos');
 
         // Lo que aún no entra (en espera o ya dado de alta sin aplicar) se avisa para que el total no engañe.
-        $apertura = $verApertura ? Apertura::where('estado', 'aplicado')->first() : null;
+        $apertura = $ultima?->estado === 'aplicado' ? $ultima : null;
         $sumas = $apertura ? $importar->totales($importar->analizar($apertura)) : null;
 
-        return view('inventario.existencias.consulta', [
+        return view('inventario.existencias.index', [
+            'ultima' => $ultima,
             'filtros' => $filtros,
             'origenes' => self::ORIGENES,
             'producto' => $producto,
@@ -166,7 +166,7 @@ class ExistenciasController extends Controller
             throw $e;
         }
 
-        return to_route('inventario.existencias')->with('estado', 'Archivo cargado como borrador. Todavía no se ha sumado nada a las existencias.');
+        return to_route('inventario.existencias.carga')->with('estado', 'Archivo cargado como borrador. Todavía no se ha sumado nada a las existencias.');
     }
 
     /** Lo que hay que corregir o esperar, para trabajarlo fuera del sistema. */
@@ -206,7 +206,7 @@ class ExistenciasController extends Controller
     {
         $aplicar->aprobar($request->user(), $this->revision($request));
 
-        return to_route('inventario.existencias')->with('estado', 'Apertura aprobada. Todavía no se ha sumado nada: falta aplicarla.');
+        return to_route('inventario.existencias.carga')->with('estado', 'Apertura aprobada. Todavía no se ha sumado nada: falta aplicarla.');
     }
 
     public function aplicar(Request $request, AplicarApertura $aplicar): RedirectResponse
@@ -228,7 +228,7 @@ class ExistenciasController extends Controller
         $motivo = $request->validate(['motivo' => ['bail', 'required', 'string', 'max:255']], ['motivo.required' => 'Escribe el motivo.'])['motivo'];
         $aplicar->revertir($request->user(), $motivo, $this->revision($request));
 
-        return to_route('inventario.existencias')->with('estado', 'Apertura revertida: sus existencias quedaron en cero. El historial se conserva.');
+        return to_route('inventario.existencias.carga')->with('estado', 'Apertura revertida: sus existencias quedaron en cero. El historial se conserva.');
     }
 
     private function revision(Request $request): string
