@@ -13,7 +13,8 @@
         type="{{ $type }}"
         name="{{ $name }}"
         placeholder="{{ $placeholder }}"
-        value="{{ $value }}"
+        aria-label="{{ $placeholder }}"
+        value="{{ is_string($value) ? $value : '' }}"
         class="ad-input"
     />
     <div class="ad-auth-icon">

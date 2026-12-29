@@ -137,7 +137,7 @@
         .ad-auth-icon svg, .ad-auth-icon svg * { stroke: var(--primary); }
         .ad-checkbox input:checked ~ span:before { background-color: var(--primary); }
         .ad-checkbox input:checked ~ span { color: var(--primary); }
-        .ad-forgot-link, .forgot-pws-btn, .ad-register-text a { color: var(--primary); }
+        .ad-forgot-link, .forgot-pws-btn { color: var(--primary); }
 
         .ad-auth-btn input[type="submit"] {
             background: var(--primary);

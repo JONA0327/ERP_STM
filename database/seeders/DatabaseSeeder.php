@@ -12,10 +12,14 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        // forceFill: 'rol' no es asignable en masa a propósito.
-        User::factory()->create([
+        // Cuenta de prueba con contraseña conocida: nunca fuera del equipo de desarrollo.
+        if (! app()->environment('local', 'testing')) {
+            return;
+        }
+
+        User::factory()->superadmin()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
-        ])->forceFill(['rol' => 'admin'])->save();
+        ]);
     }
 }

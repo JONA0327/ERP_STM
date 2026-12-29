@@ -27,7 +27,5 @@
         <div class="ad-auth-btn">
             <input type="submit" class="btn btn-primary" value="Iniciar Sesión">
         </div>
-
-        <p class="ad-register-text">¿Aún no se registra? <a href="{{ route('register') }}">Regístrese aquí</a></p>
     </form>
 </x-layouts.auth>
