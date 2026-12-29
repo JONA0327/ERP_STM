@@ -63,8 +63,20 @@ class User extends Authenticatable
         request()->attributes->remove("concesiones.{$this->id}");
     }
 
+    /** @return list<string> Los permisos propios, aparte de los del rol. */
+    public function permisosAdicionales(): array
+    {
+        return DB::table('user_permissions')->where('user_id', $this->id)->whereIn('permiso', array_keys(config('permisos')))->orderBy('permiso')->pluck('permiso')->all();
+    }
+
+    /** @return list<string> Lo que hoy le da su rol, si está activo. */
+    public function permisosDeRol(): array
+    {
+        return $this->concesiones()->where('propio', false)->pluck('permiso')->filter()->values()->all();
+    }
+
     /**
-     * Roles activos y sus permisos. Se guarda solo durante la petición: revocar surte efecto en la siguiente.
+     * Rol activo y sus permisos, más los adicionales. Se guarda solo durante la petición: revocar surte efecto en la siguiente.
      * Quien cambie roles o permisos y vuelva a comprobarlos en la misma petición debe olvidar el atributo.
      */
     private function concesiones(): Collection
@@ -72,12 +84,17 @@ class User extends Authenticatable
         $clave = "concesiones.{$this->id}";
 
         if (! request()->attributes->has($clave)) {
-            request()->attributes->set($clave, DB::table('role_user')
+            $delRol = DB::table('role_user')
                 ->join('roles', 'roles.id', '=', 'role_user.role_id')
                 ->leftJoin('role_permissions', 'role_permissions.role_id', '=', 'roles.id')
                 ->where('role_user.user_id', $this->id)
                 ->where('roles.activo', true)
-                ->get(['roles.clave', 'role_permissions.permiso']));
+                ->get(['roles.clave', 'role_permissions.permiso'])
+                ->map(fn ($fila) => ['clave' => $fila->clave, 'permiso' => $fila->permiso, 'propio' => false]);
+            $propios = DB::table('user_permissions')->where('user_id', $this->id)->pluck('permiso')
+                ->map(fn ($permiso) => ['clave' => null, 'permiso' => $permiso, 'propio' => true]);
+
+            request()->attributes->set($clave, $delRol->concat($propios));
         }
 
         return request()->attributes->get($clave);

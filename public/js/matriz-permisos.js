@@ -96,7 +96,7 @@
         var quitados = casillas.filter(function (c) { return c.defaultChecked && !c.checked; }).length;
         if (quitados && !aceptado) {
             evento.preventDefault();
-            document.getElementById('confirmar-quitar-texto').textContent = 'Vas a quitar ' + quitados + (quitados === 1 ? ' permiso' : ' permisos') + ' a este rol.';
+            document.getElementById('confirmar-quitar-texto').textContent = 'Vas a quitar ' + quitados + (quitados === 1 ? ' permiso' : ' permisos') + ' ' + (form.dataset.sujeto || 'a este rol') + '.';
             ventana.showModal();
             return;
         }

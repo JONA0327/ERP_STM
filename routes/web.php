@@ -71,6 +71,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/{usuario}', 'update')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.actualizar');
         Route::post('/{usuario}/contrasena', 'restablecer')->middleware(['can:acceso.usuarios.editar', 'password.confirm'])->name('administracion.usuarios.contrasena');
         Route::put('/{usuario}/roles', 'roles')->middleware(['can:acceso.usuarios.asignar_roles', 'password.confirm'])->name('administracion.usuarios.roles');
+        Route::get('/{usuario}/permisos', 'permisos')->middleware(['can:acceso.usuarios.asignar_permisos', 'password.confirm'])->name('administracion.usuarios.permisos');
+        Route::put('/{usuario}/permisos', 'guardarPermisos')->middleware(['can:acceso.usuarios.asignar_permisos', 'password.confirm'])->name('administracion.usuarios.permisos.guardar');
         Route::post('/{usuario}/deshabilitar', 'deshabilitar')->middleware(['can:acceso.usuarios.deshabilitar', 'password.confirm'])->name('administracion.usuarios.deshabilitar');
         Route::post('/{usuario}/reactivar', 'reactivar')->middleware(['can:acceso.usuarios.deshabilitar', 'password.confirm'])->name('administracion.usuarios.reactivar');
         Route::delete('/{usuario}', 'destroy')->middleware(['can:acceso.usuarios.eliminar', 'password.confirm'])->name('administracion.usuarios.eliminar');
@@ -85,6 +87,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('inventario.existencias');
         Route::get('/plantilla', 'plantilla')->middleware(['can:inventario.apertura.consultar', 'can:inventario.productos.consultar'])->name('inventario.existencias.plantilla');
         Route::post('/cargar', 'cargar')->middleware(['can:inventario.apertura.cargar', 'can:inventario.costos.consultar', 'throttle:20,1,apertura'])->name('inventario.existencias.cargar');
+        // Cada paso que mueve existencias pide la contraseña.
+        Route::post('/aprobar', 'aprobar')->middleware(['can:inventario.apertura.aprobar', 'can:inventario.costos.consultar', 'password.confirm'])->name('inventario.existencias.aprobar');
+        Route::post('/aplicar', 'aplicar')->middleware(['can:inventario.apertura.aplicar', 'password.confirm'])->name('inventario.existencias.aplicar');
+        Route::post('/aplicar-en-espera', 'aplicarEnEspera')->middleware(['can:inventario.apertura.aprobar', 'can:inventario.apertura.aplicar', 'can:inventario.costos.consultar', 'password.confirm'])->name('inventario.existencias.en-espera');
+        Route::post('/revertir', 'revertir')->middleware(['can:inventario.apertura.revertir', 'password.confirm'])->name('inventario.existencias.revertir');
         Route::get('/observaciones', 'observaciones')->middleware('can:inventario.apertura.consultar')->name('inventario.existencias.observaciones');
     });
 

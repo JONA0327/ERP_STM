@@ -40,11 +40,14 @@ class AutorizacionTest extends TestCase
         $this->get('/administracion/usuarios')->assertForbidden();
     }
 
-    public function test_varios_roles_suman_y_el_inactivo_no_concede(): void
+    public function test_revocar_surte_efecto_y_un_rol_inactivo_no_concede(): void
     {
         $user = User::factory()->create();
         $roles = $this->rol(['acceso.roles.ver']);
-        $user->roles()->attach([$roles->id, $this->rol(['acceso.usuarios.ver'], activo: false)->id]);
+        $user->roles()->attach($roles);
+        $otro = User::factory()->create();
+        $otro->roles()->attach($this->rol(['acceso.usuarios.ver'], activo: false));
+        $this->actingAs($otro)->get('/administracion/usuarios')->assertForbidden();
 
         $this->actingAs($user)->get('/administracion/roles')->assertOk();
         $this->get('/administracion/usuarios')->assertForbidden();

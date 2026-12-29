@@ -1,6 +1,8 @@
 @php
     $costos = auth()->user()->can('inventario.costos.consultar');
-    $estados = ['error' => ['Error', 'danger'], 'espera' => ['Advertencia: en espera', 'warning'], 'pendiente' => ['Con datos pendientes', 'info'], 'lista' => ['Listo', 'success']];
+    $estados = ['error' => ['Error', 'danger'], 'espera' => ['Advertencia', 'warning'], 'pendiente' => ['Pendiente', 'info'], 'lista' => ['Listo', 'success'], 'aplicado' => ['Aplicado', 'primary'], 'revertido' => ['Revertido', 'secondary']];
+    $aplicada = $apertura?->estado === 'aplicado';
+    $porEntrar = $aplicada ? $totales['listos'] + $totales['pendientes'] : 0;
     $pesos = fn (int $centavos) => number_format(intdiv($centavos, 100)).'.'.str_pad((string) ($centavos % 100), 2, '0', STR_PAD_LEFT);
 @endphp
 <x-layouts.dashboard seccion="existencias">
@@ -12,6 +14,12 @@
         .existencias .cifras dd { margin: 0; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
         .existencias .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.25rem; }
         .existencias .form-control { border-radius: .75rem; }
+        {{-- Etiquetas del mismo ancho y explicación en su columna: se leen de arriba abajo. --}}
+        .existencias .renglones td, .existencias .renglones tbody th { vertical-align: middle; }
+        .existencias .renglones .lote { max-width: 14rem; overflow-wrap: anywhere; }
+        .existencias .renglones .situacion { padding-left: 2rem; white-space: nowrap; }
+        .existencias .renglones .situacion .badge { display: inline-block; min-width: 7.5rem; padding-block: .4rem; text-align: center; }
+        .existencias .renglones .detalle { min-width: 20rem; font-size: .85rem; line-height: 1.35; color: #495057; }
     </style>
     <div class="container-fluid existencias">
         <x-auth.errors />
@@ -19,6 +27,8 @@
             <div class="alert alert-success" role="status">{{ session('estado') }}</div>
         @endif
 
+        {{-- Aplicada, ya no se admite otra carga hasta revertirla. --}}
+        @if (! $aplicada)
         @can('inventario.apertura.cargar')
             <div class="card">
                 <div class="card-header"><h2 class="h5 mb-0">Inventario inicial</h2></div>
@@ -48,18 +58,63 @@
                                 <input type="text" class="form-control" id="observaciones" name="observaciones" maxlength="500" value="{{ old('observaciones', $apertura?->observaciones) }}">
                             </div>
                         </div>
-                        <button type="submit" class="btn btn-primary">{{ $apertura ? 'Reemplazar borrador' : 'Cargar y simular' }}</button>
+                        <button type="submit" class="btn btn-primary">{{ in_array($apertura?->estado, ['borrador', 'aprobado'], true) ? 'Reemplazar borrador' : 'Cargar y simular' }}</button>
                     </form>
                 </div>
             </div>
         @endcan
+        @endif
 
         @if ($apertura)
             <div class="card">
-                <div class="card-header"><h2 class="h5 mb-0" id="titulo-simulacion">Simulación del borrador</h2></div>
+                <div class="card-header"><h2 class="h5 mb-0" id="titulo-simulacion">{{ ['borrador' => 'Simulación del borrador', 'aprobado' => 'Apertura aprobada, por aplicar', 'aplicado' => 'Inventario inicial aplicado', 'revertido' => 'Apertura revertida'][$apertura->estado] }}</h2></div>
                 <div class="card-body">
-                    <p>{{ $apertura->archivo_nombre }} · conteo {{ $apertura->fecha_conteo->format('d/m/Y') }} · corte {{ $apertura->fecha_corte->format('d/m/Y') }} · cargó {{ $apertura->cargadaPor?->name }}. <strong>Nada de esto está sumado a las existencias.</strong></p>
+                    <p>{{ $apertura->archivo_nombre }} · conteo {{ $apertura->fecha_conteo->format('d/m/Y') }} · corte {{ $apertura->fecha_corte->format('d/m/Y') }} · cargó {{ $apertura->cargadaPor?->name }}. <strong>{{ ['aplicado' => 'Los renglones «Aplicado» ya están en las existencias.', 'revertido' => 'Sus existencias se revirtieron y están en cero.'][$apertura->estado] ?? 'Nada de esto está sumado a las existencias.' }}</strong></p>
+
+                    <div class="d-flex flex-wrap" style="gap: .5rem;">
+                        @if ($apertura->estado === 'borrador')
+                            @if (auth()->user()->can('inventario.apertura.aprobar') && $costos)
+                                @if ($totales['con_error'])
+                                    <p>Para aprobar, corrige o quita los renglones con error y vuelve a subir el archivo.</p>
+                                @else
+                                    <x-dialogo id="aprobar" boton="Aprobar" confirmar="Aprobar" :peligro="false" clase="btn btn-primary mb-3"
+                                        titulo="¿Aprobar esta apertura?"
+                                        :texto="'Entrarían '.$totales['piezas'].' piezas por $'.$pesos($totales['importe_centavos']).' MXN. En espera: '.$totales['en_espera'].' renglones. Los que no tienen No. Parte quedarán fuera. Aprobar no suma existencias todavía.'"
+                                        :accion="route('inventario.existencias.aprobar')" :campos="['revision' => $revision]" />
+                                @endif
+                            @endif
+                        @elseif ($apertura->estado === 'aprobado')
+                            @can('inventario.apertura.aplicar')
+                                <x-dialogo id="aplicar" boton="Aplicar al inventario" confirmar="Aplicar" :peligro="false" clase="btn btn-primary mb-3"
+                                    titulo="¿Aplicar al inventario?"
+                                    :texto="'Se suman '.$totales['piezas'].' piezas a las existencias. Después solo se deshace revirtiendo.'"
+                                    :accion="route('inventario.existencias.aplicar')" :campos="['revision' => $revision]" />
+                            @endcan
+                        @elseif ($aplicada)
+                            @if ($porEntrar && auth()->user()->can('inventario.apertura.aprobar') && auth()->user()->can('inventario.apertura.aplicar'))
+                                <x-dialogo id="en-espera" boton="Aplicar renglones listos" confirmar="Aplicar" :peligro="false" clase="btn btn-primary mb-3"
+                                    titulo="¿Sumar los renglones que esperaban?"
+                                    :texto="'Son '.$porEntrar.' renglones. Confirma que lo contado sigue siendo correcto: mientras esperaban no se registraron sus movimientos.'"
+                                    :accion="route('inventario.existencias.en-espera')" :campos="['revision' => $revision]" />
+                            @endif
+                            @can('inventario.apertura.revertir')
+                                <x-dialogo id="revertir" boton="Revertir" confirmar="Revertir" :motivo="true" clase="btn btn-light border mb-3"
+                                    titulo="¿Revertir el inventario inicial?"
+                                    texto="Todas sus existencias quedan en cero. El historial se conserva y podrás cargar otro archivo."
+                                    :accion="route('inventario.existencias.revertir')" :campos="['revision' => $marca]" />
+                            @endcan
+                        @endif
+                    </div>
                     <dl class="cifras">
+                        @if ($aplicada)
+                            <div><dt>Aplicados con datos pendientes</dt><dd>{{ $totales['aplicados_pendientes'] }}</dd></div>
+                        @endif
+                        @if ($enInventario)
+                            <div><dt>En inventario (piezas)</dt><dd>{{ (float) $enInventario->piezas }}</dd></div>
+                            @if ($costos)
+                                <div><dt>En inventario (MXN)</dt><dd>{{ $pesos((int) $enInventario->centavos) }}</dd></div>
+                            @endif
+                        @endif
                         <div><dt>Listos</dt><dd>{{ $totales['listos'] }}</dd></div>
                         <div><dt>Con datos pendientes</dt><dd>{{ $totales['pendientes'] }}</dd></div>
                         <div><dt>En espera de alta</dt><dd>{{ $totales['en_espera'] }}</dd></div>
@@ -80,12 +135,12 @@
                     </p>
 
                     <div class="table-responsive" role="region" aria-labelledby="titulo-simulacion" tabindex="0">
-                        <table class="table table-sm">
+                        <table class="table table-sm renglones">
                             <thead>
                                 <tr>
                                     <th scope="col">Fila</th><th scope="col">No. Parte</th><th scope="col">Cantidad</th><th scope="col">Lote</th><th scope="col">Pedimento</th><th scope="col">Fecha de aduana</th>
                                     @if ($costos)<th scope="col" class="text-right">Importe MXN</th>@endif
-                                    <th scope="col">Situación</th>
+                                    <th scope="col" class="situacion">Situación</th><th scope="col">Detalle</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -94,24 +149,24 @@
                                         <th scope="row">{{ $fila['fila'] }}</th>
                                         <td>{{ $fila['datos']['no_parte'] }}</td>
                                         <td>{{ $fila['cantidad'] }}</td>
-                                        <td>{{ $fila['datos']['lote'] }}</td>
+                                        <td class="lote">{{ $fila['datos']['lote'] }}</td>
                                         <td>{{ $fila['datos']['pedimento'] }}</td>
                                         <td>{{ $fila['fecha_aduana'] ? \Illuminate\Support\Carbon::parse($fila['fecha_aduana'])->format('d/m/Y') : $fila['anio_aduana'] }}</td>
                                         @if ($costos)<td class="text-right">{{ $fila['importe'] === null || $fila['estado'] === 'espera' ? '—' : $pesos($fila['importe']) }}</td>@endif
-                                        <td>
-                                            <span class="badge badge-{{ $estados[$fila['estado']][1] }}">{{ $estados[$fila['estado']][0] }}</span>
+                                        <td class="situacion"><span class="badge badge-{{ $estados[$fila['estado']][1] }}">{{ $estados[$fila['estado']][0] }}</span></td>
+                                        <td class="detalle">
                                             @if (! $costos && array_intersect_key($fila['errores'], array_flip(\App\Actions\Inventario\ImportarApertura::COSTOS)))
-                                                <div class="small">Hay un problema en los costos: revísalo con quien tenga ese permiso.</div>
+                                                <div>Hay un problema en los costos: revísalo con quien tenga ese permiso.</div>
                                             @endif
                                             @foreach ([...$fila['errores'], ...$fila['avisos']] as $campo => $mensaje)
                                                 @if ($costos || ! in_array($campo, \App\Actions\Inventario\ImportarApertura::COSTOS, true))
-                                                    <div class="small">{{ $mensaje }}</div>
+                                                    <div>{{ $mensaje }}</div>
                                                 @endif
                                             @endforeach
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="8">No hay renglones en esta situación.</td></tr>
+                                    <tr><td colspan="9">No hay renglones en esta situación.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

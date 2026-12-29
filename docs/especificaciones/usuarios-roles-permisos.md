@@ -10,6 +10,7 @@ Requisitos dictados por el responsable del negocio. El diseño propuesto está e
 - **RF-R4** Los demás roles se crean desde la interfaz por usuarios autorizados; ninguno queda fijo en código (Compras, Ventas, Almacén, etc. son solo ejemplos).
 - **RF-R5** Crear, editar, consultar, activar, desactivar y eliminar (bajo condiciones) roles; asignar permisos; ver usuarios de cada rol.
 - **RF-R6** Evaluar varios roles por usuario antes de decidir.
+- **RF-R7** (29 de diciembre de 2026, sustituye a RF-R6; implementado, [folio 14](../implementaciones/14-un-rol-y-permisos-adicionales.md)) Cada usuario tiene **un solo rol** y puede recibir **permisos individuales adicionales** a los de su rol.
 
 ## Permisos (RF-P)
 

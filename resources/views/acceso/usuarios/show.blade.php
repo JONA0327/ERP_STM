@@ -71,40 +71,62 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h2 class="h5 mb-0">Roles</h2></div>
+            <div class="card-header"><h2 class="h5 mb-0">Rol</h2></div>
             <div class="card-body">
+                @php($actual = $usuario->roles->first())
                 @if ($asignables === null)
-                    <p class="mb-0">{{ $usuario->roles->pluck('nombre')->implode(', ') ?: 'Sin roles.' }}</p>
+                    <p class="mb-0">{{ $actual?->nombre ?? 'Sin rol.' }}</p>
+                @elseif ($actual && auth()->user()->cannot('assign', $actual))
+                    <p class="mb-0">{{ $actual->nombre }} (no puedes cambiar este rol).</p>
                 @else
                     <form method="POST" action="{{ route('administracion.usuarios.roles', $usuario) }}" id="form-roles">
                         @csrf
                         @method('PUT')
-                        @foreach ($usuario->roles as $rol)
-                            <input type="hidden" name="anteriores[]" value="{{ $rol->id }}">
-                        @endforeach
+                        @if ($actual)
+                            <input type="hidden" name="anteriores[]" value="{{ $actual->id }}">
+                        @endif
                         <fieldset>
-                            <legend class="h6">Los permisos de cada rol se suman</legend>
+                            <legend class="h6">Cada usuario tiene un solo rol</legend>
+                            <label class="d-flex align-items-center" style="min-height: 44px; gap: .5rem;">
+                                <input type="radio" name="roles[]" value="" @checked(! $actual)> Sin rol
+                            </label>
                             @foreach ($asignables as $rol)
-                                @php($tiene = $usuario->roles->contains($rol))
                                 @php($puede = auth()->user()->can('assign', $rol))
-                                {{-- Una casilla bloqueada no se envía: sin esto, guardar retiraría el rol. --}}
-                                @if ($tiene && ! $puede)
-                                    <input type="hidden" name="roles[]" value="{{ $rol->id }}">
-                                @endif
                                 <label class="d-flex align-items-center" style="min-height: 44px; gap: .5rem;">
-                                    <input type="checkbox" name="roles[]" value="{{ $rol->id }}" @checked($tiene) @disabled(! $puede)>
-                                    {{ $rol->nombre }}{{ $rol->activo ? '' : ' (inactivo, no concede nada)' }}{{ $puede ? '' : ' (no puedes asignarlo ni retirarlo)' }}
+                                    <input type="radio" name="roles[]" value="{{ $rol->id }}" @checked($actual?->is($rol)) @disabled(! $puede)>
+                                    {{ $rol->nombre }}{{ $rol->activo ? '' : ' (inactivo, no concede nada)' }}{{ $puede ? '' : ' (no puedes asignarlo)' }}
                                 </label>
                             @endforeach
                         </fieldset>
-                        <button type="submit" class="btn btn-primary">Guardar roles</button>
+                        <button type="submit" class="btn btn-primary">Guardar rol</button>
                     </form>
                     <x-dialogo id="confirmar-roles"
                         form="form-roles"
                         :peligro="false"
-                        confirmar="Guardar roles"
-                        titulo="¿Guardar los roles de {{ $usuario->name }}?"
+                        confirmar="Guardar rol"
+                        titulo="¿Guardar el rol de {{ $usuario->name }}?"
                         texto="Cambian los permisos de esta cuenta." />
+                @endif
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><h2 class="h5 mb-0">Permisos adicionales</h2></div>
+            <div class="card-body">
+                @if ($usuario->roles->contains('clave', \App\Models\Role::SUPERADMIN))
+                    <p class="mb-0">El Superadministrador ya tiene todos los permisos.</p>
+                @else
+                    <p>{{ $adicionales->isEmpty() ? 'Ninguno: tiene solo los de su rol.' : 'Además de los de su rol:' }}</p>
+                    @if ($adicionales->isNotEmpty())
+                        <ul>
+                            @foreach ($adicionales as $etiqueta)
+                                <li>{{ $etiqueta }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    @can('asignarPermisos', $usuario)
+                        <a class="btn btn-secondary" href="{{ route('administracion.usuarios.permisos', $usuario) }}">Administrar permisos adicionales</a>
+                    @endcan
                 @endif
             </div>
         </div>

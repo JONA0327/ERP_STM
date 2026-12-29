@@ -75,7 +75,7 @@ class AdministrarRoles
             $catalogo = array_keys(config('permisos'));
             // Las claves que ya no están en el catálogo no se tocan.
             $actuales = $rol->concesiones()->whereIn('permiso', $catalogo)->orderBy('permiso')->pluck('permiso')->all();
-            $finales = $this->conDependencias($marcados);
+            $finales = self::conDependencias($marcados);
 
             // La política ya garantiza que todo lo actual es delegable: solo hay que mirar lo que queda.
             foreach ($finales as $permiso) {
@@ -99,7 +99,7 @@ class AdministrarRoles
     }
 
     /** @return list<string> Las claves más todas las que necesitan, ordenadas. */
-    private function conDependencias(array $claves): array
+    public static function conDependencias(array $claves): array
     {
         $todas = [];
 

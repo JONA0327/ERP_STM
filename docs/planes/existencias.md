@@ -1,6 +1,6 @@
 # Plan: Existencias (apertura de inventario)
 
-Requisitos: [especificación](../especificaciones/existencias-apertura.md) (EX1–EX17). Estado: **fases 1 y 2 implementadas** ([folio 13](../implementaciones/13-existencias-borrador.md)); fases 3 y 4 pendientes de aprobación. No hay inventario real cargado.
+Requisitos: [especificación](../especificaciones/existencias-apertura.md) (EX1–EX17). Estado: **fases 1 a 3 implementadas** (folios [13](../implementaciones/13-existencias-borrador.md) y [15](../implementaciones/15-existencias-aplicar.md)); fase 4 pendiente de aprobación. No hay inventario real cargado.
 
 Base: informes de negocio, arquitectura, datos y seguridad (solo lectura) y análisis del archivo de referencia. Sin datos reales: el repositorio es público.
 
@@ -51,7 +51,7 @@ La plantilla la genera el sistema con los productos vigentes. Columnas: No. Part
 - El renglón se guarda con estado **en espera**, se muestra como advertencia y no crea partida ni suma existencia o valor. Los demás renglones sí se pueden aprobar y aplicar.
 - Cuando el producto se da de alta (mismo No. Parte), el renglón aparece como **listo**. Quien puede aprobar lo aplica; entra a la misma apertura, con la misma fecha de corte, su antigüedad real y origen `INVENTARIO_INICIAL`. No es una segunda apertura y no puede entrar dos veces.
 - Antes de aplicarlo se confirma que la cantidad contada sigue siendo correcta: mientras esperó, el sistema no registró sus movimientos.
-- Renglón sin No. Parte: también queda en espera, hasta asignarle un producto.
+- Renglón sin No. Parte: no puede entrar; se completa en el Excel antes de aplicar.
 - La pantalla muestra cuántos renglones hay en espera, cuántas piezas y permite descargarlos.
 
 ## 3. Permisos y auditoría
@@ -89,7 +89,7 @@ Para fases futuras: resolver costos y fechas faltantes (15), PEPS y salidas (19)
 | 6 | Fecha que solo es un año; pedimento «N/A» | No inventar fecha; «N/A» es pendiente si el producto exige pedimento |
 | 7 | ¿Un almacén o varios? | Un solo alcance general; almacén como texto |
 | 8 | Las banderas de lote y pedimento del catálogo están todas en «No» | No inferirlas; guardar el dato en la partida y corregirlas antes de salidas o facturación |
-| 9 | ¿Quien carga puede aprobar? | No. Requiere dos usuarios |
+| 9 | ¿Quien carga puede aprobar? | **Resuelto:** lo decide el permiso. Quien tenga `apertura.aprobar` puede aprobar, aunque haya cargado; se pide contraseña y queda registrado quién hizo cada paso |
 | 10 | Lote sin referencia | Un identificador `INI-…` por fila, salvo que el Excel identifique el embarque |
 | 11 | Fecha de conteo, fecha de corte, archivo definitivo | Corte = cierre del día del conteo, sin mover mercancía |
 

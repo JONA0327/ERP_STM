@@ -9,13 +9,16 @@ class PermisosRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('update', $this->route('rol'));
+        return $this->route('rol')
+            ? $this->user()->can('update', $this->route('rol'))
+            : $this->user()->can('asignarPermisos', $this->route('usuario'));
     }
 
     public function rules(): array
     {
         return [
-            'version' => ['bail', 'required', 'integer'],
+            // Lo que había al abrir el formulario: versión del rol o huella de los adicionales.
+            ...($this->route('rol') ? ['version' => ['bail', 'required', 'integer']] : ['huella' => ['bail', 'required', 'string']]),
             'completo' => ['required'],
             // Sin casillas marcadas no llega nada: significa quitar todo.
             'permisos' => ['array'],

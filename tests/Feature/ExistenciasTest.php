@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Inventario\AplicarApertura;
 use App\Actions\Inventario\ImportarApertura;
 use App\Models\Apertura;
 use App\Models\AperturaFila;
@@ -19,6 +20,7 @@ use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Reader\XLSX\Reader;
 use OpenSpout\Writer\XLSX\Writer;
+use RuntimeException;
 use Tests\TestCase;
 
 class ExistenciasTest extends TestCase
@@ -354,6 +356,227 @@ class ExistenciasTest extends TestCase
 
         $this->cargar([$this->fila()], ['fecha_corte' => '2026-02-01'])->assertSessionHasErrors('fecha_corte');
         $this->cargar([$this->fila()])->assertSessionHasNoErrors();
+    }
+
+    /** El identificador que viaja oculto en el botón de la pantalla. */
+    private function revision(): string
+    {
+        preg_match('/name="revision" value="([^"]+)"/', $this->get(self::URL)->getContent(), $encontrado);
+
+        return $encontrado[1] ?? 'ninguna';
+    }
+
+    private function paso(string $cual, array $datos = [])
+    {
+        return $this->withSession(['auth.password_confirmed_at' => time()])
+            ->post(self::URL."/$cual", ['revision' => $this->revision(), ...$datos]);
+    }
+
+    private function aplicada(array $filas): User
+    {
+        $admin = User::factory()->superadmin()->create();
+        $this->actingAs($admin);
+        $this->cargar($filas)->assertSessionHasNoErrors();
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+
+        return $admin;
+    }
+
+    private function partidas(): array
+    {
+        return DB::table('inventario_partidas')->orderBy('id')->get()->all();
+    }
+
+    public function test_aprobar_y_aplicar_crea_partidas_y_movimientos_una_sola_vez(): void
+    {
+        $producto = $this->producto('A-1');
+        $admin = User::factory()->superadmin()->create();
+        $this->actingAs($admin);
+        $this->cargar([
+            $this->fila(['cantidad' => 3, 'costo_mxn' => 10 / 3, 'lote' => 'L1', 'pedimento' => 'P1', 'reservado' => 'Si']),
+            $this->fila(['costo_mxn' => null, 'fecha_aduana' => '2018', 'pedimento' => 'N/A']),
+            $this->fila(['no_parte' => 'NUEVO']),
+        ]);
+
+        // Sin aprobar no se aplica.
+        $this->paso('aplicar')->assertSessionHasErrors('apertura');
+        $this->assertSame([], $this->partidas());
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $this->assertSame('aprobado', Apertura::sole()->estado);
+        $this->assertSame([], $this->partidas());
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+        $this->paso('aplicar')->assertSessionHasErrors('apertura');
+
+        $apertura = Apertura::sole();
+        $this->assertSame(['aplicado', 'GENERAL', $admin->id, $admin->id], [$apertura->estado, $apertura->alcance_aplicado, (int) $apertura->aprobada_por, (int) $apertura->aplicada_por]);
+        [$primera, $segunda] = $this->partidas();
+        $this->assertCount(2, $this->partidas());
+        $this->assertSame([$producto->id, 'INVENTARIO_INICIAL', 'L1', 'P1', 1000, 1000], [
+            (int) $primera->producto_id, $primera->origen, $primera->lote, $primera->pedimento,
+            (int) $primera->importe_original_centavos, (int) $primera->importe_disponible_centavos,
+        ]);
+        $this->assertEquals([3, 3, 3.333333, 1], [$primera->cantidad_original, $primera->cantidad_disponible, $primera->costo_unitario_mxn, $primera->reservada]);
+        $this->assertStringStartsWith('2024-03-15', $primera->fecha_aduana);
+        // Lo que falta no se inventa; sin referencia se genera un identificador de lote.
+        $this->assertSame([null, null, null, 2018, null], [$segunda->costo_unitario_mxn, $segunda->importe_original_centavos, $segunda->fecha_aduana, (int) $segunda->anio_aduana, $segunda->pedimento]);
+        $this->assertStringStartsWith('INI-20260131-', $segunda->lote);
+        $this->assertSame(2, DB::table('inventario_movimientos')->where('tipo', 'entrada')->count());
+        $this->assertSame('2026-01-31', substr(DB::table('inventario_movimientos')->value('fecha_efectiva'), 0, 10));
+        $this->assertSame(1, Auditoria::where('accion', 'apertura.aplicada')->count());
+
+        $this->get(self::URL)->assertOk()->assertSee('Aplicado')->assertSee('En inventario');
+        $this->cargar([$this->fila()])->assertSessionHasErrors('archivo');
+    }
+
+    public function test_no_se_aprueba_con_errores_ni_algo_distinto_de_lo_visto(): void
+    {
+        $this->producto('A-1');
+        $this->actingAs(User::factory()->superadmin()->create());
+
+        $this->cargar([$this->fila(), $this->fila(['cantidad' => -1])]);
+        $this->paso('aprobar')->assertSessionHasErrors('apertura');
+
+        $this->cargar([$this->fila(), $this->fila(['no_parte' => 'NUEVO'])]);
+        $vista = $this->revision();
+        // Alguien da de alta el producto: ahora entraría un renglón que no se vio.
+        $this->producto('NUEVO');
+        $this->paso('aprobar', ['revision' => $vista])->assertSessionHasErrors('apertura');
+        $this->assertSame('borrador', Apertura::sole()->estado);
+
+        // Cambiar el archivo después de aprobar obliga a aprobar otra vez.
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $this->cargar([$this->fila(['cantidad' => 9])]);
+        $this->assertSame(['borrador', null], [Apertura::sole()->estado, Apertura::sole()->huella_aprobada]);
+        $this->paso('aplicar')->assertSessionHasErrors('apertura');
+        $this->assertSame([], $this->partidas());
+    }
+
+    public function test_lo_que_estaba_en_espera_se_aplica_despues_una_sola_vez(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila(), $this->fila(['no_parte' => 'NUEVO', 'cantidad' => 5])]);
+        $this->assertCount(1, $this->partidas());
+        $this->paso('aplicar-en-espera')->assertSessionHasErrors('apertura');
+
+        $this->producto('NUEVO');
+        $this->get(self::URL)->assertSee('Aplicar renglones listos');
+        $this->paso('aplicar-en-espera')->assertSessionHasNoErrors();
+        $this->paso('aplicar-en-espera')->assertSessionHasErrors('apertura');
+
+        $this->assertCount(2, $this->partidas());
+        $this->assertEquals(5, $this->partidas()[1]->cantidad_disponible);
+        $this->assertSame(1, Auditoria::where('accion', 'apertura.pendientes_aplicados')->count());
+    }
+
+    public function test_revertir_deja_el_saldo_en_cero_sin_borrar_y_permite_volver_a_cargar(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila(), $this->fila(['cantidad' => 4])]);
+
+        $this->paso('revertir')->assertSessionHasErrors('motivo');
+        $this->paso('revertir', ['motivo' => 'Prueba'])->assertSessionHasNoErrors();
+        $this->paso('revertir', ['motivo' => 'Otra'])->assertSessionHasErrors('apertura');
+
+        $this->assertSame(['revertido', null], [Apertura::sole()->estado, Apertura::sole()->alcance_aplicado]);
+        $this->assertSame(['revertido', 'revertido'], array_column($this->resultado(), 'estado'));
+        $this->assertCount(2, $this->partidas());
+        $this->assertEquals([0, 0, 0, 0], [...array_column($this->partidas(), 'cantidad_disponible'), ...array_column($this->partidas(), 'importe_disponible_centavos')]);
+        $this->assertEquals(0, DB::table('inventario_movimientos')->sum('cantidad'));
+        $this->assertSame(2, DB::table('inventario_movimientos')->whereNotNull('revierte_id')->count());
+        $this->assertSame('Prueba', Auditoria::where('accion', 'apertura.revertida')->sole()->motivo);
+
+        $this->cargar([$this->fila()])->assertSessionHasNoErrors();
+        $this->assertSame(2, Apertura::count());
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+        $this->assertCount(3, $this->partidas());
+    }
+
+    public function test_cada_paso_exige_su_permiso_y_contrasena(): void
+    {
+        $this->producto('A-1');
+        $admin = User::factory()->superadmin()->create();
+        $this->actingAs($admin);
+        $this->cargar([$this->fila()]);
+
+        $this->post(self::URL.'/aprobar', ['revision' => $this->revision()])->assertRedirect('/confirmar-contrasena');
+
+        $soloCarga = ['existencias.ver', 'apertura.ver', 'apertura.consultar', 'apertura.cargar', 'costos.consultar', 'productos.consultar'];
+        $this->actingAs($this->con(...$soloCarga));
+        foreach (['aprobar', 'aplicar', 'aplicar-en-espera', 'revertir'] as $cual) {
+            $this->paso($cual, ['motivo' => 'x'])->assertForbidden();
+        }
+        $this->assertSame('borrador', Apertura::sole()->estado);
+
+        // Un permiso adicional basta, aunque sea quien carga.
+        $persona = $this->con(...$soloCarga);
+        DB::table('user_permissions')->insert(array_map(
+            fn (string $accion) => ['user_id' => $persona->id, 'permiso' => "inventario.apertura.$accion"], ['aprobar', 'aplicar'],
+        ));
+        $this->actingAs($persona);
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->partidas());
+    }
+
+    public function test_una_pantalla_vieja_no_aplica_ni_revierte_otra_cosa(): void
+    {
+        $this->producto('A-1');
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->cargar([$this->fila()]);
+        $this->paso('aprobar');
+        $vieja = $this->revision();
+
+        // Otra persona cambia el archivo y lo aprueba.
+        $this->cargar([$this->fila(['cantidad' => 9])]);
+        $this->paso('aprobar');
+        $this->paso('aplicar', ['revision' => $vieja])->assertSessionHasErrors('apertura');
+        $this->assertSame([], $this->partidas());
+
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+        // Pantalla abierta sobre esta apertura; otra persona la revierte y aplica una nueva.
+        $marca = AplicarApertura::marca(Apertura::sole());
+        $this->paso('revertir', ['motivo' => 'x', 'revision' => $marca])->assertSessionHasNoErrors();
+        $this->cargar([$this->fila()]);
+        $this->paso('aprobar');
+        $this->paso('aplicar')->assertSessionHasNoErrors();
+
+        $this->paso('revertir', ['motivo' => 'x', 'revision' => $marca])->assertSessionHasErrors('apertura');
+        $this->assertSame('aplicado', Apertura::latest('id')->first()->estado);
+    }
+
+    public function test_un_fallo_a_la_mitad_no_deja_nada(): void
+    {
+        $this->producto('A-1');
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->cargar([$this->fila(), $this->fila(['cantidad' => 4])]);
+        $this->paso('aprobar');
+        $movimientos = 0;
+        DB::listen(function ($consulta) use (&$movimientos) {
+            if (str_starts_with($consulta->sql, 'insert') && str_contains($consulta->sql, 'inventario_movimientos') && ++$movimientos === 2) {
+                throw new RuntimeException('fallo provocado');
+            }
+        });
+
+        $this->paso('aplicar')->assertServerError();
+
+        $this->assertSame(['aprobado', null], [Apertura::sole()->estado, Apertura::sole()->alcance_aplicado]);
+        $this->assertSame([0, 0], [count($this->partidas()), DB::table('inventario_movimientos')->count()]);
+    }
+
+    public function test_con_movimientos_posteriores_no_se_revierte_y_lo_pendiente_sigue_visible(): void
+    {
+        $this->producto('A-1');
+        $admin = $this->aplicada([$this->fila(['costo_mxn' => null])]);
+        $this->get(self::URL.'?ver=pendiente')->assertSee('Aplicados con datos pendientes')->assertSee('Falta el costo de apertura');
+
+        DB::table('inventario_movimientos')->insert([
+            'partida_id' => $this->partidas()[0]->id, 'tipo' => 'salida', 'cantidad' => -1,
+            'fecha_efectiva' => '2026-02-01', 'usuario_id' => $admin->id, 'clave_idempotencia' => 'salida:1',
+        ]);
+        $this->paso('revertir', ['motivo' => 'x'])->assertSessionHasErrors('apertura');
+        $this->assertSame('aplicado', Apertura::sole()->estado);
     }
 
     public function test_la_base_no_repite_un_renglon(): void

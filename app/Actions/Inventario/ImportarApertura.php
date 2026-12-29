@@ -120,8 +120,11 @@ class ImportarApertura
             ->flatMap(fn ($grupo) => Producto::whereIn('no_parte', $grupo->all())->get())
             ->keyBy(fn (Producto $p) => mb_strtoupper($p->no_parte));
         $corte = $apertura->fecha_corte->toDateString();
+        $aplicadas = DB::table('inventario_partidas')->whereIn('apertura_fila_id', $filas->modelKeys())->pluck('id', 'apertura_fila_id');
 
-        return $filas->map(function (AperturaFila $fila) use ($productos, $corte) {
+        $revertida = $apertura->estado === 'revertido';
+
+        return $filas->map(function (AperturaFila $fila) use ($productos, $corte, $aplicadas, $revertida) {
             $datos = $fila->datos;
             $errores = $avisos = [];
 
@@ -149,7 +152,7 @@ class ImportarApertura
 
             $anio = preg_match('/^(19|20)\d\d$/', (string) $datos['fecha_aduana']) ? (int) $datos['fecha_aduana'] : null;
             $fechaAduana = $anio ? null : $this->fecha($datos, 'fecha_aduana', $corte, $errores);
-            $this->fecha($datos, 'fecha_factura', $corte, $errores);
+            $fechaFactura = $this->fecha($datos, 'fecha_factura', $corte, $errores);
 
             if ($anio !== null && ($anio < 1990 || $anio > (int) substr($corte, 0, 4))) {
                 $errores['fecha_aduana'] = 'Fecha de aduana: el año debe estar entre 1990 y el de la fecha de corte.';
@@ -172,7 +175,7 @@ class ImportarApertura
 
             if ($producto === null) {
                 $avisos['producto'] = $noParte === ''
-                    ? 'Sin No. Parte: queda en espera hasta asignarle un producto.'
+                    ? 'Sin No. Parte: no puede entrar. Complétalo en el Excel y vuelve a subirlo antes de aplicar.'
                     : 'El producto no está dado de alta: queda en espera y no se suma.';
             } else {
                 if (! $producto->activo) {
@@ -210,9 +213,13 @@ class ImportarApertura
 
             return [
                 'fila' => $fila->fila,
+                'fila_id' => $fila->id,
                 'datos' => $fila->datos,
                 'producto_id' => $producto?->id,
                 'estado' => match (true) {
+                    // En una revertida ningún renglón puede entrar ya.
+                    $revertida => 'revertido',
+                    isset($aplicadas[$fila->id]) => 'aplicado',
                     $errores !== [] => 'error',
                     $producto === null => 'espera',
                     $avisos !== [] => 'pendiente',
@@ -222,6 +229,8 @@ class ImportarApertura
                 'importe' => $errores ? null : $importe,
                 'fecha_aduana' => $fechaAduana,
                 'anio_aduana' => $anio,
+                'fecha_factura' => $fechaFactura,
+                'costo_unitario' => $datos['costo_mxn'],
                 'errores' => $errores,
                 'avisos' => $avisos,
             ];
@@ -254,6 +263,8 @@ class ImportarApertura
             'pendientes' => $cuenta['pendiente'] ?? 0,
             'en_espera' => $cuenta['espera'] ?? 0,
             'con_error' => $cuenta['error'] ?? 0,
+            'aplicados' => $cuenta['aplicado'] ?? 0,
+            'aplicados_pendientes' => count(array_filter($resultado, fn (array $f) => $f['estado'] === 'aplicado' && $f['avisos'] !== [])),
             'piezas' => $this->sinCeros((string) $piezas),
             'piezas_en_espera' => $this->sinCeros((string) $enEspera),
             'importe_centavos' => $importe,
@@ -274,7 +285,8 @@ class ImportarApertura
                 $this->fallar('El inventario inicial ya está aplicado: no admite otra carga.');
             }
 
-            $apertura = Apertura::where('estado', 'borrador')->lockForUpdate()->first();
+            // Cambiar el archivo de una apertura aprobada la devuelve a borrador. Una revertida queda como historial.
+            $apertura = Apertura::whereIn('estado', ['borrador', 'aprobado'])->lockForUpdate()->first();
             $reemplazo = $apertura !== null;
             $apertura ??= new Apertura;
             $apertura->forceFill([
@@ -286,6 +298,8 @@ class ImportarApertura
                 'archivo_ruta' => $ruta,
                 'archivo_sha256' => hash_file('sha256', $datos['ruta_temporal']),
                 'huella_aprobada' => null,
+                'aprobada_por' => null,
+                'aprobada_at' => null,
                 'version' => $reemplazo ? $apertura->version + 1 : 1,
                 'cargada_por' => $actor->id,
             ])->save();

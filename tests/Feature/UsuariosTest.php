@@ -151,19 +151,20 @@ class UsuariosTest extends TestCase
         $this->put("$ruta/roles", ['roles' => [$menor->id]])->assertRedirect($ruta);
         $this->assertSame([$menor->id], $user->roles()->pluck('roles.id')->all());
 
-        $this->put("$ruta/roles", ['roles' => [$menor->id, $propio->id], 'anteriores' => [$menor->id]])->assertForbidden();
+        $this->put("$ruta/roles", ['roles' => [$propio->id], 'anteriores' => [$menor->id]])->assertForbidden();
+        $this->put("$ruta/roles", ['roles' => [$menor->id, $propio->id], 'anteriores' => [$menor->id]])->assertSessionHasErrors('roles');
 
-        // Un colega con el rol del gestor: se le añaden otros sin poder quitarle ese.
+        // Un colega con el rol del gestor: no se le puede quitar ni cambiar.
         $colega = User::factory()->create();
         $colega->roles()->attach($propio);
         $html = $this->get(self::RUTA."/$colega->id")->assertOk()->getContent();
-        $this->assertStringContainsString('<input type="hidden" name="roles[]" value="'.$propio->id.'">', $html);
+        $this->assertStringContainsString('no puedes cambiar este rol', $html);
         $this->put(self::RUTA."/$colega->id/roles", ['anteriores' => [$propio->id]])->assertForbidden();
-        $this->put(self::RUTA."/$colega->id/roles", ['roles' => [$propio->id, $menor->id], 'anteriores' => [$propio->id]])->assertRedirect();
-        $this->assertSame(2, $colega->roles()->count());
+        $this->put(self::RUTA."/$colega->id/roles", ['roles' => [$menor->id], 'anteriores' => [$propio->id]])->assertForbidden();
+        $this->assertSame([$propio->id], $colega->roles()->pluck('roles.id')->all());
     }
 
-    public function test_asignar_roles_suma_permisos_se_audita_y_no_duplica(): void
+    public function test_cambiar_de_rol_sustituye_se_audita_y_no_duplica(): void
     {
         $this->entrar();
         $user = User::factory()->create();
@@ -171,18 +172,21 @@ class UsuariosTest extends TestCase
         $dos = $this->rol(['acceso.usuarios.ver']);
         $ruta = self::RUTA."/$user->id/roles";
 
-        $this->put($ruta, ['roles' => [$uno->id, $dos->id]])->assertRedirect();
-        $this->put($ruta, ['roles' => [$dos->id, $uno->id]])->assertRedirect();
-        $this->assertTrue($user->can('acceso.roles.ver') && $user->can('acceso.usuarios.ver'));
+        $this->put($ruta, ['roles' => [$uno->id]])->assertRedirect();
+        $this->put($ruta, ['roles' => [$uno->id], 'anteriores' => [$uno->id]])->assertRedirect();
         $this->assertDatabaseCount('auditorias', 1);
-        $this->assertSame([$uno->nombre, $dos->nombre], Auditoria::sole()->despues['roles']);
+        $this->put($ruta, ['roles' => [$dos->id], 'anteriores' => [$uno->id]])->assertRedirect();
+        $user->olvidarPermisos();
+        $this->assertTrue($user->can('acceso.usuarios.ver'));
+        $this->assertFalse($user->can('acceso.roles.ver'));
+        $this->assertSame([$dos->nombre], Auditoria::latest('id')->first()->despues['roles']);
 
-        $anteriores = [$uno->id, $dos->id];
-        $this->put($ruta, ['roles' => [999999], 'anteriores' => $anteriores])->assertSessionHasErrors('roles');
+        $this->put($ruta, ['roles' => [999999], 'anteriores' => [$dos->id]])->assertSessionHasErrors('roles');
+        $this->put($ruta, ['roles' => [$uno->id, $dos->id], 'anteriores' => [$dos->id]])->assertSessionHasErrors('roles');
         // Un formulario abierto antes del cambio no lo deshace.
         $this->put($ruta, ['roles' => [$uno->id], 'anteriores' => []])->assertSessionHasErrors('roles');
-        $this->assertSame(2, $user->roles()->count());
-        $this->put($ruta, ['anteriores' => $anteriores])->assertRedirect();
+        $this->assertSame(1, $user->roles()->count());
+        $this->put($ruta, ['roles' => [''], 'anteriores' => [$dos->id]])->assertRedirect();
         $this->assertSame(0, $user->roles()->count());
     }
 

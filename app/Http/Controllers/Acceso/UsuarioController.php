@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Acceso;
 
 use App\Actions\Acceso\AdministrarUsuarios;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Acceso\PermisosRequest;
 use App\Http\Requests\Acceso\UsuarioRequest;
 use App\Models\Auditoria;
 use App\Models\Role;
@@ -54,8 +55,11 @@ class UsuarioController extends Controller
         $asigna = $request->user()->can('asignarRoles', $usuario);
 
         // Puede mostrar una contraseña temporal: que no quede en caché.
+        $adicionales = array_diff($usuario->permisosAdicionales(), $usuario->permisosDeRol());
+
         return response()->view('acceso.usuarios.show', [
-            'usuario' => $usuario->load('roles:id,nombre,activo'),
+            'usuario' => $usuario->load('roles:id,clave,nombre,activo'),
+            'adicionales' => collect($adicionales)->map(fn (string $clave) => config('permisos')[$clave]['etiqueta'])->sort(),
             'asignables' => $asigna ? Role::orderBy('nombre')->get() : null,
         ])->header('Cache-Control', 'no-store');
     }
@@ -84,13 +88,38 @@ class UsuarioController extends Controller
     public function roles(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
     {
         $datos = $request->validate([
-            'roles' => ['array'], 'roles.*' => ['bail', 'integer', 'distinct'],
+            // «Sin rol» llega como un valor vacío.
+            'roles' => ['array', 'max:1'], 'roles.*' => ['bail', 'nullable', 'integer'],
             'anteriores' => ['array'], 'anteriores.*' => ['integer'],
         ]);
-        $ids = fn (string $campo) => array_map('intval', array_values($datos[$campo] ?? []));
+        $ids = fn (string $campo) => array_map('intval', array_values(array_filter($datos[$campo] ?? [])));
         $usuarios->asignarRoles($request->user(), $usuario, $ids('roles'), $ids('anteriores'));
 
-        return $this->volver($usuario, 'Roles guardados.');
+        return $this->volver($usuario, 'Rol guardado.');
+    }
+
+    public function permisos(Request $request, User $usuario): View
+    {
+        Gate::authorize('asignarPermisos', $usuario);
+        $delRol = collect($usuario->permisosDeRol());
+        $adicionales = $usuario->permisosAdicionales();
+
+        return view('acceso.usuarios.permisos', [
+            'usuario' => $usuario,
+            'rol' => $usuario->roles()->first(),
+            'modulos' => RolController::modulos(),
+            'delRol' => $delRol,
+            'marcados' => $delRol->concat($adicionales),
+            'bloqueados' => collect(config('permisos'))->keys()->filter(fn (string $clave) => $delRol->contains($clave) || $request->user()->cannot($clave))->values(),
+            'huella' => AdministrarUsuarios::huella($adicionales),
+        ]);
+    }
+
+    public function guardarPermisos(PermisosRequest $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
+    {
+        $usuarios->asignarPermisos($request->user(), $usuario, $request->validated('permisos', []), $request->validated('huella'));
+
+        return $this->volver($usuario, 'Permisos guardados.');
     }
 
     public function deshabilitar(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse

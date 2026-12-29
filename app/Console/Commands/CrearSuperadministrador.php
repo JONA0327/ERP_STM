@@ -74,8 +74,11 @@ class CrearSuperadministrador extends Command
 
             $antes = $user->roles()->pluck('nombre')->all();
 
-            if ($user->roles()->syncWithoutDetaching([$rol->id])['attached']) {
-                Auditoria::registrar('superadministrador.asignado', $user, ['roles' => $antes], ['roles' => [...$antes, $rol->nombre]]);
+            // Un solo rol por usuario: sustituye al que tuviera.
+            if ($user->roles()->sync([$rol->id])['attached']) {
+                $retirados = $user->permisosAdicionales();
+                DB::table('user_permissions')->where('user_id', $user->id)->delete();
+                Auditoria::registrar('superadministrador.asignado', $user, ['roles' => $antes, 'permisos' => $retirados], ['roles' => [$rol->nombre]]);
             }
         });
 

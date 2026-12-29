@@ -81,7 +81,7 @@ class RolesTest extends TestCase
     {
         $rol = $this->rol(nombre: 'Clasificado');
         $gestor = $this->gestor('ver');
-        $gestor->roles()->attach($this->rol(['acceso.auditoria.ver']));
+        $gestor->roles()->sole()->concesiones()->insert(['role_id' => $gestor->roles()->sole()->id, 'permiso' => 'acceso.auditoria.ver']);
         Auditoria::registrar('rol.creado', $rol, despues: ['nombre' => 'Clasificado']);
 
         $this->actingAs($gestor)->get(self::RUTA."/$rol->id")->assertForbidden();

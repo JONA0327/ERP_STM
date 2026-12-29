@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventario;
 
+use App\Actions\Inventario\AplicarApertura;
 use App\Actions\Inventario\ImportarApertura;
 use App\Http\Controllers\Controller;
 use App\Models\Apertura;
@@ -10,6 +11,7 @@ use App\Models\Producto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -23,17 +25,25 @@ class ExistenciasController extends Controller
 {
     private const POR_PAGINA = 100;
 
-    public function index(Request $request, ImportarApertura $importar): View
+    public function index(Request $request, ImportarApertura $importar, AplicarApertura $aplicar): View
     {
         $apertura = $request->user()->can('inventario.apertura.consultar') ? Apertura::with('cargadaPor')->latest('id')->first() : null;
         $resultado = $apertura ? $importar->analizar($apertura) : [];
         $ver = $request->query('ver');
-        $ver = in_array($ver, ['error', 'espera', 'pendiente', 'lista'], true) ? $ver : null;
-        $filtradas = $ver ? array_values(array_filter($resultado, fn ($fila) => $fila['estado'] === $ver)) : $resultado;
+        $ver = in_array($ver, ['error', 'espera', 'pendiente', 'lista', 'aplicado', 'revertido'], true) ? $ver : null;
+        // «Pendiente» incluye lo ya aplicado a lo que aún le faltan datos.
+        $filtradas = $ver ? array_values(array_filter($resultado, fn ($fila) => $fila['estado'] === $ver
+            || ($ver === 'pendiente' && $fila['estado'] === 'aplicado' && $fila['avisos'] !== []))) : $resultado;
         $pagina = LengthAwarePaginator::resolveCurrentPage();
 
         return view('inventario.existencias.index', [
             'apertura' => $apertura,
+            'revision' => $apertura ? $aplicar->huella($apertura, $resultado) : null,
+            'marca' => $apertura ? AplicarApertura::marca($apertura) : null,
+            'enInventario' => $apertura?->estado === 'aplicado' ? DB::table('inventario_partidas')
+                ->join('inventario_apertura_filas', 'inventario_apertura_filas.id', '=', 'apertura_fila_id')
+                ->where('apertura_id', $apertura->id)
+                ->selectRaw('coalesce(sum(cantidad_disponible), 0) as piezas, coalesce(sum(importe_disponible_centavos), 0) as centavos')->first() : null,
             'ver' => $ver,
             'totales' => $apertura ? $importar->totales($resultado) : null,
             'filas' => new LengthAwarePaginator(array_slice($filtradas, ($pagina - 1) * self::POR_PAGINA, self::POR_PAGINA), count($filtradas), self::POR_PAGINA, $pagina, [
@@ -109,7 +119,7 @@ class ExistenciasController extends Controller
             $verCostos = $request->user()->can('inventario.costos.consultar');
 
             foreach ($importar->analizar($apertura) as $fila) {
-                if ($fila['estado'] === 'lista') {
+                if ($fila['estado'] === 'lista' || (in_array($fila['estado'], ['aplicado', 'revertido'], true) && $fila['avisos'] === [])) {
                     continue;
                 }
 
@@ -125,6 +135,40 @@ class ExistenciasController extends Controller
                 ]));
             }
         });
+    }
+
+    public function aprobar(Request $request, AplicarApertura $aplicar): RedirectResponse
+    {
+        $aplicar->aprobar($request->user(), $this->revision($request));
+
+        return to_route('inventario.existencias')->with('estado', 'Apertura aprobada. Todavía no se ha sumado nada: falta aplicarla.');
+    }
+
+    public function aplicar(Request $request, AplicarApertura $aplicar): RedirectResponse
+    {
+        $aplicar->aplicar($request->user(), $this->revision($request));
+
+        return to_route('inventario.existencias')->with('estado', 'Inventario inicial aplicado.');
+    }
+
+    public function aplicarEnEspera(Request $request, AplicarApertura $aplicar): RedirectResponse
+    {
+        $creadas = $aplicar->aplicarEnEspera($request->user(), $this->revision($request));
+
+        return to_route('inventario.existencias')->with('estado', "Se sumaron $creadas renglones que estaban en espera.");
+    }
+
+    public function revertir(Request $request, AplicarApertura $aplicar): RedirectResponse
+    {
+        $motivo = $request->validate(['motivo' => ['bail', 'required', 'string', 'max:255']], ['motivo.required' => 'Escribe el motivo.'])['motivo'];
+        $aplicar->revertir($request->user(), $motivo, $this->revision($request));
+
+        return to_route('inventario.existencias')->with('estado', 'Apertura revertida: sus existencias quedaron en cero. El historial se conserva.');
+    }
+
+    private function revision(Request $request): string
+    {
+        return $request->validate(['revision' => ['required', 'string']], ['revision.required' => 'Abre la pantalla y vuelve a intentarlo.'])['revision'];
     }
 
     /** Todo como texto: un valor que empieza con "=" no debe convertirse en fórmula. */

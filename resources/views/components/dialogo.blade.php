@@ -1,10 +1,10 @@
 {{--
     Único diseño de ventana de confirmación. Es un componente (<x-dialogo>) para que no herede variables de la página.
-    boton: texto del disparador. accion: URL a enviar. form: id de un formulario que debe confirmarse al enviarse.
+    boton: texto del disparador. accion: URL a enviar; campos: datos ocultos que la acompañan. form: id de un formulario que debe confirmarse al enviarse.
     peligro: false si no es destructiva.
 --}}
 @props(['id', 'titulo', 'confirmar', 'texto' => '', 'boton' => null, 'etiqueta' => null, 'accion' => null,
-    'metodo' => 'POST', 'motivo' => false, 'form' => null, 'peligro' => true, 'clase' => 'btn btn-secondary mr-2 mb-2'])
+    'metodo' => 'POST', 'motivo' => false, 'form' => null, 'peligro' => true, 'campos' => [], 'clase' => 'btn btn-secondary mr-2 mb-2'])
 @if ($boton)
     <button type="button" class="{{ $clase }}" onclick="document.getElementById('{{ $id }}').showModal()" @if ($etiqueta) aria-label="{{ $etiqueta }}" @endif>{{ $boton }}</button>
 @endif
@@ -15,6 +15,9 @@
         <form method="POST" action="{{ $accion }}" id="{{ $id }}-form" onsubmit="if (this.enviado) return false; this.enviado = true;">
             @csrf
             @method($metodo)
+            @foreach ($campos as $nombre => $valor)
+                <input type="hidden" name="{{ $nombre }}" value="{{ $valor }}">
+            @endforeach
             @if ($motivo)
                 <div class="form-group mb-0">
                     <label for="{{ $id }}-motivo">Motivo (obligatorio)</label>

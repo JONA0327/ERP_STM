@@ -5,6 +5,7 @@ namespace App\Actions\Acceso;
 use App\Models\Auditoria;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -68,13 +69,17 @@ class AdministrarUsuarios
     }
 
     /**
-     * @param  list<int>  $ids  Todos los roles que debe tener la cuenta.
-     * @param  list<int>  $vistos  Los que tenía cuando se abrió el formulario.
+     * @param  list<int>  $ids  El rol que debe tener la cuenta, o ninguno.
+     * @param  list<int>  $vistos  El que tenía cuando se abrió el formulario.
      */
     public function asignarRoles(User $actor, User $objetivo, array $ids, array $vistos): void
     {
         $this->sobre($actor, $objetivo, 'asignarRoles', function (User $objetivo, User $actor) use ($ids, $vistos) {
             $actuales = $objetivo->roles()->pluck('roles.id')->all();
+
+            if (count($ids) > 1) {
+                throw ValidationException::withMessages(['roles' => 'Cada usuario tiene un solo rol.']);
+            }
 
             // Un formulario antiguo no devuelve un rol que otra persona acaba de retirar.
             if (array_diff($actuales, $vistos) || array_diff($vistos, $actuales)) {
@@ -99,10 +104,63 @@ class AdministrarUsuarios
 
             $nombres = fn () => $objetivo->roles()->orderBy('roles.id')->pluck('nombre')->all();
             $antes = $nombres();
+            $retirados = [];
             $objetivo->roles()->sync($ids);
+
+            // El Superadministrador ya tiene todo: sus adicionales no deben reaparecer si deja de serlo.
+            if ($roles->contains(fn (Role $rol) => $rol->clave === Role::SUPERADMIN && in_array($rol->id, $ids, true))) {
+                $retirados = ['permisos' => $objetivo->permisosAdicionales()];
+                DB::table('user_permissions')->where('user_id', $objetivo->id)->delete();
+            }
+
             $objetivo->olvidarPermisos();
-            Auditoria::registrar('usuario.roles_cambiados', $objetivo, ['roles' => $antes], ['roles' => $nombres()]);
+            Auditoria::registrar('usuario.roles_cambiados', $objetivo, ['roles' => $antes, ...$retirados], ['roles' => $nombres()]);
         });
+    }
+
+    /**
+     * Permisos propios que se suman a los del rol. No quitan nada de lo que da el rol.
+     *
+     * @param  list<string>  $marcados  Las casillas editables que quedaron marcadas.
+     */
+    public function asignarPermisos(User $actor, User $objetivo, array $marcados, string $huella): void
+    {
+        $this->sobre($actor, $objetivo, 'asignarPermisos', function (User $objetivo, User $actor) use ($marcados, $huella) {
+            $actuales = $objetivo->permisosAdicionales();
+
+            if (! hash_equals(self::huella($actuales), $huella)) {
+                throw ValidationException::withMessages(['huella' => 'Los permisos de esta cuenta cambiaron mientras la editabas. Revísalos y vuelve a guardar.']);
+            }
+
+            // Solo lo marcado aquí y lo que necesita. Lo que ya da el rol no se guarda como propio:
+            // si se guardara, seguiría vivo después de quitárselo al rol.
+            $finales = AdministrarRoles::conDependencias($marcados);
+            $cambian = [...array_diff($finales, $actuales), ...array_diff($actuales, $finales)];
+
+            if (! $cambian) {
+                return;
+            }
+
+            foreach ($cambian as $permiso) {
+                if (! $actor->tienePermiso($permiso)) {
+                    throw new AuthorizationException('No puedes conceder ni retirar un permiso que no tienes.');
+                }
+            }
+
+            DB::table('user_permissions')->where('user_id', $objetivo->id)->whereIn('permiso', array_diff($actuales, $finales))->delete();
+            DB::table('user_permissions')->insert(array_values(array_map(
+                fn (string $permiso) => ['user_id' => $objetivo->id, 'permiso' => $permiso],
+                array_diff($finales, $actuales),
+            )));
+            $objetivo->olvidarPermisos();
+            Auditoria::registrar('usuario.permisos_cambiados', $objetivo, ['permisos' => $actuales], ['permisos' => $finales]);
+        });
+    }
+
+    /** @param  list<string>  $permisos */
+    public static function huella(array $permisos): string
+    {
+        return hash('sha256', implode(' ', $permisos));
     }
 
     public function deshabilitar(User $actor, User $objetivo, string $motivo): void
@@ -140,8 +198,9 @@ class AdministrarUsuarios
     public function eliminar(User $actor, User $objetivo, string $motivo): void
     {
         $this->sobre($actor, $objetivo, 'eliminar', function (User $objetivo) use ($motivo) {
-            $antes = [...$objetivo->only('name', 'email'), 'roles' => $objetivo->roles()->orderBy('roles.id')->pluck('nombre')->all()];
+            $antes = [...$objetivo->only('name', 'email'), 'roles' => $objetivo->roles()->orderBy('roles.id')->pluck('nombre')->all(), 'permisos' => $objetivo->permisosAdicionales()];
             $objetivo->roles()->detach();
+            DB::table('user_permissions')->where('user_id', $objetivo->id)->delete();
             $this->cerrarSesiones($objetivo);
             $objetivo->delete();
             Auditoria::registrar('usuario.eliminado', $objetivo, $antes, $objetivo->only('deleted_at'), $motivo);
@@ -161,6 +220,7 @@ class AdministrarUsuarios
 
             $antes = $objetivo->only('deleted_at');
             $objetivo->roles()->detach();
+            DB::table('user_permissions')->where('user_id', $objetivo->id)->delete();
             $objetivo->forceFill(['deshabilitado_at' => $objetivo->deshabilitado_at ?? now()])->restore();
             Auditoria::registrar('usuario.restaurado', $objetivo, $antes, $objetivo->only('deleted_at', 'deshabilitado_at'), $motivo);
 

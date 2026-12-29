@@ -28,6 +28,13 @@ class UserPolicy
         return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.asignar_roles') && $this->gestionable($user, $objetivo);
     }
 
+    /** Permisos adicionales: nunca los propios. Al Superadministrador no le falta ninguno. */
+    public function asignarPermisos(User $user, User $objetivo): bool
+    {
+        return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.asignar_permisos')
+            && ! $objetivo->roles()->where('clave', Role::SUPERADMIN)->exists() && $this->gestionable($user, $objetivo);
+    }
+
     /** Nadie actúa sobre sí mismo: siempre queda un Superadministrador activo. */
     public function deshabilitar(User $user, User $objetivo): bool
     {
@@ -73,6 +80,7 @@ class UserPolicy
                 ->where('role_user.user_id', $objetivo->id)
                 ->whereIn('permiso', array_keys(config('permisos')))
                 ->pluck('permiso')
+                ->concat($objetivo->permisosAdicionales())
                 ->every(fn (string $permiso) => $user->tienePermiso($permiso));
     }
 }

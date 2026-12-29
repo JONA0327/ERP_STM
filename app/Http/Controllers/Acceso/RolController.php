@@ -9,6 +9,7 @@ use App\Http\Requests\Acceso\RolRequest;
 use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -65,16 +66,21 @@ class RolController extends Controller
     public function permisos(Request $request, Role $rol): View
     {
         Gate::authorize('update', $rol);
-        $catalogo = collect(config('permisos'))->map(fn (array $permiso, string $clave) => [...$permiso, 'clave' => $clave]);
 
         return view('acceso.roles.permisos', [
             'rol' => $rol,
-            // [módulo => [submódulo => [acción => permiso]]]
-            'modulos' => $catalogo->groupBy('modulo', preserveKeys: true)->map(fn ($delModulo) => $delModulo->groupBy('submodulo', preserveKeys: true)
-                ->map(fn ($permisos) => $permisos->keyBy(fn (array $permiso) => Str::afterLast($permiso['clave'], '.')))),
+            'modulos' => self::modulos(),
             'concedidos' => $rol->concesiones()->pluck('permiso'),
-            'delegables' => $catalogo->keys()->filter(fn (string $clave) => $request->user()->can($clave))->values(),
+            'bloqueados' => collect(config('permisos'))->keys()->reject(fn (string $clave) => $request->user()->can($clave))->values(),
         ]);
+    }
+
+    /** El catálogo como lo pinta la matriz: [módulo => [submódulo => [acción => permiso]]]. */
+    public static function modulos(): Collection
+    {
+        return collect(config('permisos'))->map(fn (array $permiso, string $clave) => [...$permiso, 'clave' => $clave])
+            ->groupBy('modulo', preserveKeys: true)->map(fn ($delModulo) => $delModulo->groupBy('submodulo', preserveKeys: true)
+            ->map(fn ($permisos) => $permisos->keyBy(fn (array $permiso) => Str::afterLast($permiso['clave'], '.'))));
     }
 
     public function guardarPermisos(PermisosRequest $request, Role $rol, AdministrarRoles $roles): RedirectResponse
