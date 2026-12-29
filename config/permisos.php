@@ -21,5 +21,6 @@ $submodulo = fn (string $base, string $modulo, string $nombre, array $acciones) 
 return [
     ...$submodulo('acceso.usuarios', 'Acceso', 'usuarios', ['ver', 'consultar', 'crear', 'editar', 'asignar_roles', 'deshabilitar', 'eliminar']),
     ...$submodulo('acceso.roles', 'Acceso', 'roles', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
+    ...$submodulo('acceso.eliminados', 'Acceso', 'eliminados', ['ver', 'consultar', 'restaurar']),
     ...$submodulo('acceso.auditoria', 'Acceso', 'auditoría', ['ver', 'consultar']),
 ];

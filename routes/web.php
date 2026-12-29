@@ -73,6 +73,11 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{usuario}', 'destroy')->middleware(['can:acceso.usuarios.eliminar', 'password.confirm'])->name('administracion.usuarios.eliminar');
     });
 
+    Route::prefix('administracion/eliminados')->controller(UsuarioController::class)->group(function () {
+        Route::get('/', 'eliminados')->middleware('can:acceso.eliminados.ver')->name('administracion.eliminados');
+        Route::post('/{usuario}/restaurar', 'restaurar')->withTrashed()->middleware(['can:acceso.eliminados.restaurar', 'password.confirm'])->name('administracion.eliminados.restaurar');
+    });
+
     Route::view('/cambiar-contrasena', 'auth.cambiar')->name('password.cambiar');
     Route::put('/cambiar-contrasena', function (Request $request, AdministrarUsuarios $usuarios) {
         $datos = $request->validate([

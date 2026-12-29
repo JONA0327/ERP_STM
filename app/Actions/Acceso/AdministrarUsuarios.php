@@ -148,6 +148,26 @@ class AdministrarUsuarios
         });
     }
 
+    /** La cuenta vuelve deshabilitada y sin roles: recuperar el acceso es otra decisión (reactivar). */
+    public function restaurar(User $actor, User $objetivo, string $motivo): bool
+    {
+        return $this->conAcceso($actor, function (User $actor) use ($objetivo, $motivo) {
+            $objetivo = User::withTrashed()->lockForUpdate()->findOrFail($objetivo->id);
+            Gate::forUser($actor)->authorize('restaurar', $objetivo);
+
+            if (! $objetivo->trashed()) {
+                return false;
+            }
+
+            $antes = $objetivo->only('deleted_at');
+            $objetivo->roles()->detach();
+            $objetivo->forceFill(['deshabilitado_at' => $objetivo->deshabilitado_at ?? now()])->restore();
+            Auditoria::registrar('usuario.restaurado', $objetivo, $antes, $objetivo->only('deleted_at', 'deshabilitado_at'), $motivo);
+
+            return true;
+        });
+    }
+
     /** Cambio de la propia contraseña; también salda una temporal. */
     public function cambiarContrasena(User $user, string $actual, string $nueva): void
     {

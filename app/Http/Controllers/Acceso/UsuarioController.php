@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Acceso;
 use App\Actions\Acceso\AdministrarUsuarios;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Acceso\UsuarioRequest;
+use App\Models\Auditoria;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -112,6 +113,31 @@ class UsuarioController extends Controller
         $usuarios->eliminar($request->user(), $usuario, $this->motivo($request));
 
         return to_route('administracion.usuarios')->with('estado', 'Cuenta eliminada.');
+    }
+
+    public function eliminados(Request $request): View
+    {
+        $usuarios = $request->user()->can('acceso.eliminados.consultar')
+            ? User::onlyTrashed()->orderByDesc('deleted_at')->orderByDesc('id')->paginate(20)
+            : null;
+
+        return view('acceso.usuarios.eliminados', [
+            'usuarios' => $usuarios,
+            // Último evento de baja de cada cuenta de la página: quién, por qué y con qué roles.
+            'bajas' => $usuarios ? Auditoria::with('actor')
+                ->where('sujeto_tipo', 'usuario')->where('accion', 'usuario.eliminado')
+                ->whereIn('sujeto_id', $usuarios->modelKeys())
+                ->orderBy('id')->get()->keyBy('sujeto_id') : collect(),
+        ]);
+    }
+
+    public function restaurar(Request $request, User $usuario, AdministrarUsuarios $usuarios): RedirectResponse
+    {
+        $restaurada = $usuarios->restaurar($request->user(), $usuario, $this->motivo($request));
+
+        return to_route('administracion.eliminados')->with('estado', $restaurada
+            ? 'Cuenta restaurada. Está deshabilitada y sin roles.'
+            : 'Esa cuenta ya no estaba eliminada.');
     }
 
     private function motivo(Request $request): string

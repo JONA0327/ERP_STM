@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Auditoria;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,21 @@ class UserPolicy
     public function eliminar(User $user, User $objetivo): bool
     {
         return ! $user->is($objetivo) && $user->tienePermiso('acceso.usuarios.eliminar') && $this->gestionable($user, $objetivo);
+    }
+
+    public function restaurar(User $user, User $objetivo): bool
+    {
+        return $user->tienePermiso('acceso.eliminados.restaurar') && $this->gestionable($user, $objetivo)
+            && ($user->esSuperadministrador() || ! $this->fueSuperadministrador($objetivo));
+    }
+
+    /** Al eliminar se retiran los roles: los que tenía quedan en el evento. El nombre de este rol no cambia. */
+    private function fueSuperadministrador(User $objetivo): bool
+    {
+        $baja = Auditoria::where('sujeto_tipo', 'usuario')->where('sujeto_id', $objetivo->id)
+            ->where('accion', 'usuario.eliminado')->latest('id')->first();
+
+        return in_array(Role::where('clave', Role::SUPERADMIN)->value('nombre'), $baja?->antes['roles'] ?? [], true);
     }
 
     private function gestionable(User $user, User $objetivo): bool

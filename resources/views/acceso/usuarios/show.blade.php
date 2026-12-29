@@ -45,7 +45,7 @@
                     @endif
                     @can('eliminar', $usuario)
                         @include('acceso.usuarios.dialogo', ['id' => 'eliminar', 'boton' => 'Eliminar cuenta', 'motivo' => true, 'metodo' => 'DELETE',
-                            'titulo' => "¿Eliminar a {$usuario->name}?", 'texto' => 'Sale de la lista, pierde sus roles y no podrá entrar. El historial se conserva y su correo no se puede reutilizar. Desde aquí no se puede deshacer.',
+                            'titulo' => "¿Eliminar a {$usuario->name}?", 'texto' => 'Sale de la lista, pierde sus roles y no podrá entrar. El historial se conserva y su correo no se puede reutilizar. Solo quien pueda restaurar podrá recuperarla.',
                             'accion' => route('administracion.usuarios.eliminar', $usuario)])
                     @endcan
                 </div>

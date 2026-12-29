@@ -15,6 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -22,6 +23,12 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        // El historial apunta a la fila: se elimina de forma lógica, nunca física.
+        static::forceDeleting(fn () => throw new LogicException('Las cuentas no se borran físicamente.'));
+    }
 
     public function roles(): BelongsToMany
     {

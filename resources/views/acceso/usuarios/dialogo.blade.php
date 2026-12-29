@@ -1,5 +1,5 @@
-{{-- Botón con confirmación. Requiere: id, boton, titulo, texto, accion. Opcional: metodo, motivo. --}}
-<button type="button" class="btn btn-secondary mr-2 mb-2" onclick="document.getElementById('{{ $id }}').showModal()">{{ $boton }}</button>
+{{-- Botón con confirmación. Requiere: id, boton, titulo, texto, accion. Opcional: metodo, motivo, etiqueta. --}}
+<button type="button" class="btn btn-secondary mr-2 mb-2" onclick="document.getElementById('{{ $id }}').showModal()" @isset($etiqueta) aria-label="{{ $etiqueta }}" @endisset>{{ $boton }}</button>
 <dialog id="{{ $id }}" aria-labelledby="{{ $id }}-titulo" aria-describedby="{{ $id }}-texto" style="max-width: 32rem;">
     <h2 class="h5" id="{{ $id }}-titulo">{{ $titulo }}</h2>
     <p id="{{ $id }}-texto">{{ $texto }}</p>
