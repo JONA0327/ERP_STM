@@ -18,6 +18,7 @@
                 <div class="d-flex flex-wrap">
                     @can('update', $rol)
                         <a class="btn btn-primary mr-2 mb-2" href="{{ route('administracion.roles.editar', $rol) }}">Editar</a>
+                        <a class="btn btn-outline-primary mr-2 mb-2" href="{{ route('administracion.roles.permisos', $rol) }}">Editar permisos</a>
                         <form method="POST" action="{{ route('administracion.roles.estado', $rol) }}" class="mr-2 mb-2">
                             @csrf
                             @method('PATCH')
@@ -59,7 +60,7 @@
                         @forelse ($permisos as $permiso)
                             <li>{{ $permiso }}</li>
                         @empty
-                            <li>Sin permisos. La asignación llegará con la matriz de permisos.</li>
+                            <li>Sin permisos.</li>
                         @endforelse
                     </ul>
                 @endif

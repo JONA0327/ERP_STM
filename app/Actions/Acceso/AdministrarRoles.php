@@ -6,6 +6,7 @@ use App\Models\Auditoria;
 use App\Models\Role;
 use App\Models\User;
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -61,6 +62,59 @@ class AdministrarRoles
         });
     }
 
+    /** Guarda la matriz: completa dependencias, impide delegar lo ajeno y no pisa cambios de otra persona. */
+    public function guardarPermisos(User $actor, Role $rol, array $marcados, int $version): void
+    {
+        $this->enTransaccion($actor, $rol, 'update', function (Role $rol, User $actor) use ($marcados, $version) {
+            if ($rol->version !== $version) {
+                throw ValidationException::withMessages(['version' => 'Otra persona cambió este rol mientras lo editabas. Revisa los permisos actuales y vuelve a guardar.']);
+            }
+
+            $catalogo = array_keys(config('permisos'));
+            // Las claves que ya no están en el catálogo no se tocan.
+            $actuales = $rol->concesiones()->whereIn('permiso', $catalogo)->orderBy('permiso')->pluck('permiso')->all();
+            $finales = $this->conDependencias($marcados);
+
+            // La política ya garantiza que todo lo actual es delegable: solo hay que mirar lo que queda.
+            foreach ($finales as $permiso) {
+                if (! $actor->tienePermiso($permiso)) {
+                    throw new AuthorizationException('No puedes conceder un permiso que no tienes.');
+                }
+            }
+
+            if ($finales === $actuales) {
+                return;
+            }
+
+            $rol->concesiones()->whereIn('permiso', array_diff($actuales, $finales))->delete();
+            DB::table('role_permissions')->insert(array_values(array_map(
+                fn (string $permiso) => ['role_id' => $rol->id, 'permiso' => $permiso],
+                array_diff($finales, $actuales),
+            )));
+            $rol->increment('version');
+            Auditoria::registrar('rol.permisos_cambiados', $rol, ['nombre' => $rol->nombre, 'permisos' => $actuales], ['permisos' => $finales]);
+        });
+    }
+
+    /** @return list<string> Las claves más todas las que necesitan, ordenadas. */
+    private function conDependencias(array $claves): array
+    {
+        $todas = [];
+
+        while ($claves) {
+            $clave = array_pop($claves);
+
+            if (! isset($todas[$clave])) {
+                $todas[$clave] = true;
+                array_push($claves, ...config('permisos')[$clave]['depende']);
+            }
+        }
+
+        ksort($todas);
+
+        return array_keys($todas);
+    }
+
     private function enTransaccion(User $actor, ?Role $rol, string $habilidad, Closure $cambio): mixed
     {
         try {
@@ -74,7 +128,7 @@ class AdministrarRoles
                 $rol = $rol ? Role::lockForUpdate()->findOrFail($rol->id) : null;
                 Gate::forUser($actor)->authorize($habilidad, $rol ?? []);
 
-                return $cambio($rol);
+                return $cambio($rol, $actor);
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['nombre' => 'Ya existe un rol con ese nombre.']);

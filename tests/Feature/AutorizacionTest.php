@@ -92,6 +92,10 @@ class AutorizacionTest extends TestCase
             // Cada dependencia se declara antes: así no puede haber ciclos.
             $this->assertEmpty(array_diff($permiso['depende'], $declarados), $clave);
             $declarados[] = $clave;
+            // La matriz agrupa y nombra con estas claves.
+            foreach (['modulo', 'submodulo', 'etiqueta'] as $campo) {
+                $this->assertNotEmpty($permiso[$campo] ?? null, "$clave sin $campo");
+            }
         }
     }
 

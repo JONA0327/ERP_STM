@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Acceso;
 
 use App\Actions\Acceso\AdministrarRoles;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Acceso\PermisosRequest;
 use App\Http\Requests\Acceso\RolRequest;
 use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class RolController extends Controller
@@ -58,6 +60,28 @@ class RolController extends Controller
         $roles->actualizar($request->user(), $rol, $request->validated());
 
         return to_route('administracion.roles.mostrar', $rol)->with('estado', 'Rol actualizado.');
+    }
+
+    public function permisos(Request $request, Role $rol): View
+    {
+        Gate::authorize('update', $rol);
+        $catalogo = collect(config('permisos'))->map(fn (array $permiso, string $clave) => [...$permiso, 'clave' => $clave]);
+
+        return view('acceso.roles.permisos', [
+            'rol' => $rol,
+            // [módulo => [submódulo => [acción => permiso]]]
+            'modulos' => $catalogo->groupBy('modulo', preserveKeys: true)->map(fn ($delModulo) => $delModulo->groupBy('submodulo', preserveKeys: true)
+                ->map(fn ($permisos) => $permisos->keyBy(fn (array $permiso) => Str::afterLast($permiso['clave'], '.')))),
+            'concedidos' => $rol->concesiones()->pluck('permiso'),
+            'delegables' => $catalogo->keys()->filter(fn (string $clave) => $request->user()->can($clave))->values(),
+        ]);
+    }
+
+    public function guardarPermisos(PermisosRequest $request, Role $rol, AdministrarRoles $roles): RedirectResponse
+    {
+        $roles->guardarPermisos($request->user(), $rol, $request->validated('permisos', []), (int) $request->validated('version'));
+
+        return to_route('administracion.roles.mostrar', $rol)->with('estado', 'Permisos guardados.');
     }
 
     public function estado(Request $request, Role $rol, AdministrarRoles $roles): RedirectResponse

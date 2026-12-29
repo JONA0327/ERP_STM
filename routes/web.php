@@ -43,6 +43,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/roles/{rol}', 'show')->middleware('can:acceso.roles.consultar')->name('roles.mostrar');
         Route::get('/roles/{rol}/editar', 'edit')->middleware('can:acceso.roles.editar')->name('roles.editar');
         Route::put('/roles/{rol}', 'update')->middleware('can:acceso.roles.editar')->name('roles.actualizar');
+        // La contraseña se pide al abrir la matriz, para no perder las casillas al guardar.
+        Route::get('/roles/{rol}/permisos', 'permisos')->middleware(['can:acceso.roles.editar', 'password.confirm'])->name('roles.permisos');
+        Route::put('/roles/{rol}/permisos', 'guardarPermisos')->middleware(['can:acceso.roles.editar', 'password.confirm'])->name('roles.permisos.guardar');
         Route::patch('/roles/{rol}/estado', 'estado')->middleware(['can:acceso.roles.editar', 'password.confirm'])->name('roles.estado');
         Route::delete('/roles/{rol}', 'destroy')->middleware(['can:acceso.roles.eliminar', 'password.confirm'])->name('roles.eliminar');
     });
