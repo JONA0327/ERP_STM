@@ -39,7 +39,7 @@
             <div class="card">
                 <div class="card-header"><h2 class="h5 mb-0">Inventario inicial</h2></div>
                 <div class="card-body">
-                    <p id="ayuda-archivo">Descarga la plantilla con tus productos, escribe lo contado (un renglón por lote) y súbela en .xlsx de hasta 2 MB. Se guarda como borrador: no suma existencias. Volver a subir reemplaza el borrador.</p>
+                    <p id="ayuda-archivo">Descarga la plantilla con tus productos, escribe lo contado (un renglón por lote) y súbela en .xlsx de hasta 2 MB. Se guarda como borrador: no suma existencias. Volver a subir reemplaza el borrador. También se admite tu Excel histórico: solo se lee la hoja «INVENTARIO 2026».</p>
                     @can('inventario.productos.consultar')
                         <p><a class="btn btn-secondary" href="{{ route('inventario.existencias.plantilla') }}">Descargar plantilla</a></p>
                     @endcan
@@ -77,6 +77,10 @@
                 <div class="card-body">
                     <p>{{ $apertura->archivo_nombre }} · conteo {{ $apertura->fecha_conteo->format('d/m/Y') }} · corte {{ $apertura->fecha_corte->format('d/m/Y') }} · cargó {{ $apertura->cargadaPor?->name }}. <strong>{{ ['aplicado' => 'Los renglones «Aplicado» ya están en las existencias.', 'revertido' => 'Sus existencias se revirtieron y están en cero.'][$apertura->estado] ?? 'Nada de esto está sumado a las existencias.' }}</strong></p>
 
+                    @if ($historico)
+                        <div class="alert alert-warning">Formato histórico (hoja «INVENTARIO 2026»). Los costos e importes son referencias para conciliar: quedan como provisionales hasta que Contabilidad los apruebe.</div>
+                    @endif
+
                     <div class="d-flex flex-wrap" style="gap: .5rem;">
                         @if ($apertura->estado === 'borrador')
                             @if (auth()->user()->can('inventario.apertura.aprobar') && $costos)
@@ -97,7 +101,7 @@
                                     :accion="route('inventario.existencias.aplicar')" :campos="['revision' => $revision]" />
                             @endcan
                         @elseif ($aplicada)
-                            @if ($porEntrar && auth()->user()->can('inventario.apertura.aprobar') && auth()->user()->can('inventario.apertura.aplicar'))
+                            @if ($porEntrar && $costos && auth()->user()->can('inventario.apertura.aprobar') && auth()->user()->can('inventario.apertura.aplicar'))
                                 <x-dialogo id="en-espera" boton="Aplicar renglones listos" confirmar="Aplicar" :peligro="false" clase="btn btn-primary mb-3"
                                     titulo="¿Sumar los renglones que esperaban?"
                                     :texto="'Son '.$porEntrar.' renglones. Confirma que lo contado sigue siendo correcto: mientras esperaban no se registraron sus movimientos.'"
@@ -144,7 +148,7 @@
                         <table class="table table-sm renglones">
                             <thead>
                                 <tr>
-                                    <th scope="col">Fila</th><th scope="col">No. Parte</th><th scope="col">Cantidad</th><th scope="col">Lote</th><th scope="col">Pedimento</th><th scope="col">Fecha de aduana</th>
+                                    <th scope="col">Fila</th><th scope="col">No. Parte</th><th scope="col">Cantidad</th><th scope="col">Lote</th><th scope="col">Pedimento</th><th scope="col">Fecha de embarque</th><th scope="col">Fecha de aduana</th>
                                     @if ($costos)<th scope="col" class="text-right">Importe MXN</th>@endif
                                     <th scope="col" class="situacion">Situación</th><th scope="col">Detalle</th>
                                 </tr>
@@ -157,6 +161,7 @@
                                         <td>{{ $fila['cantidad'] }}</td>
                                         <td class="lote">{{ $fila['datos']['lote'] }}</td>
                                         <td>{{ $fila['datos']['pedimento'] }}</td>
+                                        <td>{{ $fila['fecha_embarque'] ? \Illuminate\Support\Carbon::parse($fila['fecha_embarque'])->format('d/m/Y') : '—' }}</td>
                                         <td>{{ $fila['fecha_aduana'] ? \Illuminate\Support\Carbon::parse($fila['fecha_aduana'])->format('d/m/Y') : $fila['anio_aduana'] }}</td>
                                         @if ($costos)<td class="text-right">{{ $fila['importe'] === null || $fila['estado'] === 'espera' ? '—' : $pesos($fila['importe']) }}</td>@endif
                                         <td class="situacion"><span class="badge badge-{{ $estados[$fila['estado']][1] }}">{{ $estados[$fila['estado']][0] }}</span></td>
@@ -172,7 +177,7 @@
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="9">No hay renglones en esta situación.</td></tr>
+                                    <tr><td colspan="10">No hay renglones en esta situación.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

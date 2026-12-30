@@ -35,6 +35,6 @@ return [
     ...$submodulo('acceso.auditoria', 'Acceso', 'auditoría', ['ver', 'consultar']),
     ...$submodulo('inventario.productos', 'Inventario', 'productos', ['ver', 'consultar', 'crear', 'editar', 'desactivar', 'importar']),
     ...$submodulo('inventario.costos', 'Inventario', 'costos', ['ver', 'consultar', 'editar']),
-    ...$submodulo('inventario.existencias', 'Inventario', 'existencias', ['ver', 'consultar']),
+    ...$submodulo('inventario.existencias', 'Inventario', 'existencias', ['ver', 'consultar', 'completar_fecha']),
     ...$apertura,
 ];

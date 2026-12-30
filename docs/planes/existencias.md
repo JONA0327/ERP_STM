@@ -4,7 +4,7 @@ Requisitos: [especificación](../especificaciones/existencias-apertura.md) (EX1�
 
 Base: informes de negocio, arquitectura, datos y seguridad (solo lectura) y análisis del archivo de referencia. Sin datos reales: el repositorio es público.
 
-Falta el «prompt maestro» (compras, lotes, pedimentos, facturación, PEPS). No impide cargar un borrador; sí impide diseñar PEPS, salidas y facturación.
+Consultar los [acuerdos de STM](../especificaciones/flujo-stm-2026-12-28.md). STM opera con un almacén. Antes de activar PEPS, incorporar la fecha de embarque a las partidas históricas o vincularlas a un embarque fechado. La plantilla actual no aporta esa fecha de forma explícita.
 
 ## 1. Objetivo y límites
 
@@ -24,7 +24,7 @@ Cuatro tablas nuevas; `productos` no cambia. Llaves foráneas con `restrictOnDel
 | `inventario_movimientos` | Solo se inserta: tipo, cantidad e importe con signo, fecha efectiva, usuario, movimiento que revierte | Clave de idempotencia única |
 
 Reglas:
-- Dinero: el importe X se guarda en **centavos (entero)** y es la cifra oficial; el unitario W se guarda con más decimales como dato informativo. No se suman decimales flotantes (SQLite los usa así).
+- Dinero: el importe X se guarda en **centavos (entero)** para conciliar el archivo y el unitario W con más decimales. La aprobación contable de ambos como valores definitivos de apertura sigue pendiente. No se suman decimales flotantes.
 - El consolidado se calcula sumando partidas; no se guarda un total por producto.
 - No se fusionan partidas parecidas: el archivo tiene grupos idénticos con costos distintos (EX9).
 - Lectura segura del Excel: se extrae de `ImportarProductos` y se reutiliza. Aquí las filas sí se guardan, porque aprobar y aplicar ocurren después.
@@ -77,23 +77,23 @@ Cada fase empieza con una prueba, termina con `tools/verificar.ps1`, revisión d
 
 Para fases futuras: resolver costos y fechas faltantes (15), PEPS y salidas (19), recepciones y tránsito (20, 21), facturación (23).
 
-## 5. Decisiones pendientes
+## 5. Decisiones y propuestas
 
 | # | Pregunta | Propuesta |
 |---|---|---|
 | 1 | La columna W es costo ya depreciado, distinto del original en parte de las filas. ¿Cuál es el costo de apertura? | W, con aprobación escrita de contabilidad; conservar ambos |
-| 2 | ¿La hoja `RESERVA - OLD` es existencia? El total oficial del archivo la incluye | Incluirla marcada como reservada, solo si se contó |
+| 2 | Hoja `RESERVA - OLD` | **Resuelto.** Excluirla de lectura de partidas, totales, incidencias y conciliación. Conservar el campo Reservado de la plantilla propia. |
 | 3 | Unas 300 claves con saldo no están en el catálogo | **Resuelto (EX2c):** quedan en espera hasta su alta |
 | 4 | Filas con saldo y sin clave | En espera hasta asignarles producto |
 | 5 | Filas sin costo, fecha o pedimento | Entran con el dato vacío (nunca cero), marcadas y sin poder salir hasta resolverlas |
 | 6 | Fecha que solo es un año; pedimento «N/A» | No inventar fecha; «N/A» es pendiente si el producto exige pedimento |
-| 7 | ¿Un almacén o varios? | Un solo alcance general; almacén como texto |
-| 8 | Las banderas de lote y pedimento del catálogo están todas en «No» | No inferirlas; guardar el dato en la partida y corregirlas antes de salidas o facturación |
+| 7 | ¿Un almacén o varios? | **Resuelto.** Un solo almacén y un único alcance de apertura. Cambiar el nombre no habilita otra apertura. |
+| 8 | Banderas de lote y pedimento | Revisar antes de aplicar. No inferirlas. Revalidar el borrador si cambian. Bloquear su edición desde el primer movimiento o factura vinculada, incluso con saldo agotado. |
 | 9 | ¿Quien carga puede aprobar? | **Resuelto:** lo decide el permiso. Quien tenga `apertura.aprobar` puede aprobar, aunque haya cargado; se pide contraseña y queda registrado quién hizo cada paso |
 | 10 | Lote sin referencia | Un identificador `INI-…` por fila, salvo que el Excel identifique el embarque |
 | 11 | Fecha de conteo, fecha de corte, archivo definitivo | Corte = cierre del día del conteo, sin mover mercancía |
 
-Además: confirmar que Lotes y Pedimentos, excluidos al hacer Productos, ahora se registran solo como datos de cada partida.
+La apertura conserva lote y pedimento por partida. Los embarques nuevos deberán poder relacionarse con varios pedimentos y sus cantidades, sin duplicar el saldo.
 
 ## 6. Riesgos
 

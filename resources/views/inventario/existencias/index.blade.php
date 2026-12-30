@@ -13,9 +13,12 @@
         .existencias .renglones tbody th a { white-space: nowrap; }
         .existencias .renglones td, .existencias .renglones th { vertical-align: middle; }
         .existencias .renglones .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .existencias .renglones .lote { max-width: 14rem; overflow-wrap: anywhere; }
+        .existencias .renglones .lote { min-width: 11rem; max-width: 14rem; overflow-wrap: anywhere; }
+        .existencias .renglones form input { width: 10.5rem; }
+        .existencias .renglones form .btn { padding: .35rem .9rem; align-self: center; }
     </style>
     <div class="container-fluid existencias">
+        <x-auth.errors />
         @if (session('estado'))
             <div class="alert alert-success" role="status">{{ session('estado') }}</div>
         @endif
@@ -75,7 +78,7 @@
 
                 <p>
                     <strong>{{ $cantidad($total->piezas) }}</strong> piezas
-                    @if ($costos) · <strong>{{ $pesos($total->centavos) }}</strong> MXN @if ((float) $total->sin_costo) ({{ $cantidad($total->sin_costo) }} piezas sin costo, no sumadas) @endif @endif
+                    @if ($costos) · <strong>{{ $pesos($total->centavos) }}</strong> MXN @if ((int) $total->provisional) (de ellos {{ $pesos($total->provisional) }} provisionales) @endif @if ((float) $total->sin_costo) ({{ $cantidad($total->sin_costo) }} piezas sin costo, no sumadas) @endif @endif
                 </p>
 
                 <div class="table-responsive" role="region" aria-labelledby="titulo-consulta" tabindex="0">
@@ -83,7 +86,7 @@
                         @if ($producto)
                             <thead>
                                 <tr>
-                                    <th scope="col">Lote</th><th scope="col">Origen</th><th scope="col">Pedimento</th><th scope="col">Fecha de aduana</th><th scope="col">Factura</th>@if ($verApertura)<th scope="col">Carga</th>@endif<th scope="col" class="numero">Cantidad</th>
+                                    <th scope="col">Lote</th><th scope="col">Origen</th><th scope="col">Pedimento</th><th scope="col">Fecha de embarque</th><th scope="col">Fecha de aduana</th><th scope="col">Factura</th>@if ($verApertura)<th scope="col">Carga</th>@endif<th scope="col" class="numero">Cantidad</th>
                                     @if ($costos)<th scope="col" class="numero">Unitario MXN</th><th scope="col" class="numero">Importe MXN</th>@endif
                                 </tr>
                             </thead>
@@ -92,6 +95,7 @@
                                     @php
                                         // La misma condición del filtro «con datos pendientes».
                                         $faltan = array_keys(array_filter([
+                                            'fecha de embarque' => ! $fila->fecha_embarque,
                                             'fecha de aduana' => ! $fila->fecha_aduana,
                                             'pedimento' => $producto->usa_pedimento && ! $fila->pedimento,
                                             'lote' => $producto->usa_lote && preg_match('/^INI-\d{8}-\d{5}/', (string) $fila->lote),
@@ -104,6 +108,19 @@
                                         </th>
                                         <td>{{ $origenes[$fila->origen] ?? $fila->origen }}</td>
                                         <td>{{ $fila->pedimento ?? '—' }}</td>
+                                        <td>
+                                            @if ($fila->fecha_embarque)
+                                                {{ $fecha($fila->fecha_embarque) }}
+                                            @elsecan('inventario.existencias.completar_fecha')
+                                                <form method="POST" action="{{ route('inventario.existencias.embarque', $fila->id) }}" class="d-flex" style="gap: .5rem;">
+                                                    @csrf
+                                                    <input type="date" class="form-control form-control-sm" name="fecha_embarque" required max="{{ now(config('app.zona_negocio'))->toDateString() }}" aria-label="Fecha de embarque del lote {{ $fila->lote }}">
+                                                    <button type="submit" class="btn btn-sm btn-light border">Guardar</button>
+                                                </form>
+                                            @else
+                                                —
+                                            @endcan
+                                        </td>
                                         <td>{{ $fecha($fila->fecha_aduana) ?? $fila->anio_aduana ?? '—' }}</td>
                                         <td>{{ $fila->factura_folio ?? '—' }} @if ($fila->fecha_factura)<div class="text-muted small">{{ $fecha($fila->fecha_factura) }}</div>@endif</td>
                                         @if ($verApertura)
@@ -112,11 +129,11 @@
                                         <td class="numero">{{ $cantidad($fila->cantidad_disponible) }}</td>
                                         @if ($costos)
                                             <td class="numero">{{ $fila->costo_unitario_mxn === null ? '—' : number_format((float) $fila->costo_unitario_mxn, 2) }}</td>
-                                            <td class="numero">{{ $pesos($fila->importe_disponible_centavos) }}</td>
+                                            <td class="numero">{{ $pesos($fila->importe_disponible_centavos) }} @if ($fila->costo_origen === 'provisional')<div class="small text-muted">Provisional</div>@endif</td>
                                         @endif
                                     </tr>
                                 @empty
-                                    <tr><td colspan="9">No hay existencias con estos filtros.</td></tr>
+                                    <tr><td colspan="10">No hay existencias con estos filtros.</td></tr>
                                 @endforelse
                             </tbody>
                         @else

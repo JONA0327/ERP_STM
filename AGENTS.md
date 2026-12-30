@@ -4,6 +4,8 @@ Responde en español. El usuario define resultados de negocio. Traduce cada peti
 
 ## Flujo
 
+Para Productos, Inventario, Compras y costos, consulta primero [la guía de STM](docs/guia-stm.md). Distingue decisiones confirmadas, propuestas y resultados de implementación. Los prompts guardados son plantillas y solo se ejecutan por petición del usuario.
+
 Usa erp-plan para ideas nuevas, erp-implementar para fases autorizadas y erp-revisar para auditorías. Las guías viven en .agents/skills y .claude/skills. Consulta erp-negocio para requisitos y erp-datos para persistencia. Si actualizas una guía sincroniza ambas copias.
 
 1. Por defecto trabaja en modo planificación, sin modificar archivos. Lee el estado de Git y el flujo existente desde rutas hasta pruebas. Respeta cambios ajenos. Si falta una base de Git, registra los archivos y su estado antes de editar.

@@ -74,6 +74,7 @@ class ImportarProductos
         $numeros = array_map(fn (array $fila) => $fila['no_parte'] === self::ILEGIBLE ? null : $this->texto($fila['no_parte']), $filas);
         $existentes = Producto::whereIn('no_parte', array_filter($numeros))->lockForUpdate()->get()
             ->keyBy(fn (Producto $p) => mb_strtoupper($p->no_parte));
+        $fijos = Producto::conTrazabilidadFija($existentes->pluck('id')->all());
         $reglas = ProductoRequest::reglas($costos);
         // La unicidad se resuelve aquí: un número existente significa actualizar.
         $reglas['no_parte'] = ['required', 'string', 'max:100'];
@@ -120,6 +121,10 @@ class ImportarProductos
                 $destino = $producto ? clone $producto : new Producto;
                 $destino->fill($validador->validated());
                 $accion = ! $producto ? 'crear' : ($destino->isDirty() ? 'actualizar' : 'igual');
+
+                if ($producto && isset($fijos[$producto->id]) && $destino->isDirty(['usa_lote', 'usa_pedimento'])) {
+                    $errores[] = 'UsaLote y UsaPedimento: '.lcfirst(Producto::AVISO_TRAZABILIDAD);
+                }
 
                 if (($accion === 'crear' && ! $crea) || ($accion === 'actualizar' && ! $edita)) {
                     $errores[] = 'No tienes permiso para '.($accion === 'crear' ? 'crear' : 'editar').' productos.';

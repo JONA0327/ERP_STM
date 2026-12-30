@@ -1,8 +1,10 @@
 # Especificación funcional: Existencias (apertura e inventario operativo)
 
+**Alcance confirmado.** Un almacén. El usuario elige el corte. En el formato histórico procesar solo `INVENTARIO 2026`, encabezados en fila 2. Excluir `RESERVA - OLD` incluso de los totales y las incidencias. La plantilla de conteo propia sigue siendo un formato distinto. Ver [guía STM](../guia-stm.md).
+
 Actualización crítica de reglas dictada por el responsable del negocio el 29 de diciembre de 2026. El diseño está en [el plan](../planes/existencias.md).
 
-**Falta:** este texto complementa un «prompt maestro» de Existencias que no está en el proyecto. Las reglas generales de compras, lotes, pedimentos, facturación y PEPS que ese documento defina no se conocen todavía.
+**Contexto complementario.** El [borrador de acuerdos de STM](flujo-stm-2026-12-28.md) reúne las reglas de compras, lotes, pedimentos, facturación y PEPS de la reunión. Las decisiones pendientes requieren confirmación antes de implementarse.
 
 No se copian aquí datos reales (el repositorio es público).
 
@@ -37,7 +39,7 @@ No se copian aquí datos reales (el repositorio es público).
 
 ## 7. Consulta, salidas y reportes
 - **EX14** Vistas detallada por partida y consolidada por producto, sumando ambos orígenes.
-- **EX15** PEPS único por antigüedad real (fecha de aduana ascendente cuando corresponda), sin preferir por origen ni usar la fecha de carga. Sin fecha suficiente: a revisión. Cada salida remite a su partida y costo.
+- **EX15** PEPS por fecha de embarque ascendente, con una sola secuencia para apertura y compras nuevas en el almacén único de STM. Cada salida conserva cantidad y costo de la partida consumida. Si falta fecha de embarque, marcar para revisión antes de asignar prioridad. No sustituirla automáticamente por fecha de aduana, factura, recepción, corte ni carga.
 - **EX16** Etiqueta de origen y filtros (todos, inicial, operativo, tipo de documento). Partida histórica: producto, cantidad, lote, pedimento, fecha de aduana, factura, costo, fecha de corte, carga, fila y pendientes. Partida operativa: orden, SO, embarque, packing list, consignación, compra, factura, pedimento, costos y estado. No se advierte por documentos que no aplican.
 - **EX17** Saldo inicial del periodo + entradas − salidas ± ajustes = saldo final. La apertura del ERP ocurre una sola vez; los saldos iniciales de cada mes vienen del cierre anterior. Reportes de apertura, entradas, salidas, ajustes, final, valor de apertura, costos posteriores, costo de ventas y valor disponible.
 

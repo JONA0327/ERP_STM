@@ -40,6 +40,11 @@ class AdministrarProductos
 
             $antes = $producto->only(array_keys(Producto::CAMPOS));
             $producto->fill($this->permitidos($actor, $datos));
+            $banderas = array_intersect_key($producto->getDirty(), ['usa_lote' => 0, 'usa_pedimento' => 0]);
+
+            if ($banderas && $producto->trazabilidadFija()) {
+                throw ValidationException::withMessages(array_fill_keys(array_keys($banderas), Producto::AVISO_TRAZABILIDAD));
+            }
 
             if ($producto->isDirty()) {
                 $cambiados = array_keys($producto->getDirty());

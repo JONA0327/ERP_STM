@@ -1,5 +1,7 @@
 # Especificación funcional: Productos
 
+**Trazabilidad vigente.** Conservar los 26 campos. Revisar `UsaLote` y `UsaPedimento` antes de aplicar la apertura. Un borrador permite cambios con revalidación. Desde el primer movimiento, incluida la apertura aplicada, o una factura vinculada, bloquear cambios a ambas banderas en el servidor y la interfaz aunque se agote el saldo. Permitir la edición autorizada de los demás campos. Ver [guía STM](../guia-stm.md).
+
 Instrucciones del responsable del negocio (29 de diciembre de 2026). El diseño está en [el plan](../planes/productos.md). Las reglas generales están en `AGENTS.md`.
 
 ## Reglas dictadas (RP)

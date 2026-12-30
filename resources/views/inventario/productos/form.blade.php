@@ -4,6 +4,7 @@
     if (auth()->user()->cannot('inventario.costos.editar')) {
         unset($secciones['Costo de compra']);
     }
+    $fijas = $producto->trazabilidadFija();
 @endphp
 <x-layouts.dashboard seccion="productos">
     @include('inventario.productos.estilos')
@@ -37,7 +38,13 @@
                                                 $casilla = in_array($campo, ['usa_lote', 'usa_pedimento'], true);
                                             @endphp
                                             <div class="form-group campo-{{ $campo }}{{ $casilla ? ' casilla' : '' }}">
-                                                @if ($casilla)
+                                                @if ($casilla && $fijas)
+                                                    {{-- Deshabilitada y sin name: no se envía y se conserva lo guardado. --}}
+                                                    <label for="{{ $campo }}">
+                                                        <input type="checkbox" id="{{ $campo }}" @checked($producto->$campo) disabled aria-describedby="aviso-trazabilidad">
+                                                        {{ $campos[$campo] }}
+                                                    </label>
+                                                @elseif ($casilla)
                                                     <input type="hidden" name="{{ $campo }}" value="0">
                                                     <label for="{{ $campo }}">
                                                         <input type="checkbox" id="{{ $campo }}" name="{{ $campo }}" value="1" @checked($valor === '1')>
@@ -70,6 +77,9 @@
                                         @endforeach
                                     </div>
                                 @endforeach
+                                @if ($fijas && $titulo === 'Datos fiscales y control')
+                                    <p class="ayuda" id="aviso-trazabilidad">Usa Lote y Usa Pedimento. {{ \App\Models\Producto::AVISO_TRAZABILIDAD }}</p>
+                                @endif
                             </fieldset>
                         </div>
                     </div>

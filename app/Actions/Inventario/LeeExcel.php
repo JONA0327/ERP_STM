@@ -14,22 +14,37 @@ use OpenSpout\Reader\XLSX\Reader;
 use Throwable;
 use ZipArchive;
 
-/** Lectura segura de la primera hoja de un .xlsx, compartida por las cargas de inventario. */
+/** Lectura segura de una sola hoja de un .xlsx, compartida por las cargas de inventario. */
 trait LeeExcel
 {
     /** Celda con error (#N/A, #REF!…) o fórmula sin resultado guardado: no es lo mismo que vacía. */
     private const ILEGIBLE = "\0ilegible";
 
-    /** @return Generator<int, array<int, mixed>> Número de fila => celdas. */
-    private function hoja(string $ruta): Generator
+    /**
+     * Lee la hoja $preferida si existe y, si no, la primera. Las demás no se leen.
+     *
+     * @return Generator<int, array<int, mixed>> Número de fila => celdas.
+     */
+    private function hoja(string $ruta, ?string $preferida = null, ?string &$leida = null): Generator
     {
         $this->comprobarTamano($ruta);
         $reader = new Reader(new Options(SHOULD_PRESERVE_EMPTY_ROWS: true));
 
         try {
             $reader->open($ruta);
+            $nombres = [];
 
             foreach ($reader->getSheetIterator() as $hoja) {
+                $nombres[] = $hoja->getName();
+            }
+
+            $leida = in_array($preferida, $nombres, true) ? $preferida : ($nombres[0] ?? null);
+
+            foreach ($reader->getSheetIterator() as $hoja) {
+                if ($hoja->getName() !== $leida) {
+                    continue;
+                }
+
                 $numero = 0;
 
                 foreach ($hoja->getRowIterator() as $fila) {
@@ -50,7 +65,7 @@ trait LeeExcel
                     }, $fila->cells);
                 }
 
-                break; // Solo la primera hoja.
+                break;
             }
         } catch (ValidationException $e) {
             throw $e;

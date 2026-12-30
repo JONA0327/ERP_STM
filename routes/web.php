@@ -93,6 +93,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/aplicar', 'aplicar')->middleware(['can:inventario.apertura.aplicar', 'password.confirm'])->name('inventario.existencias.aplicar');
         Route::post('/aplicar-en-espera', 'aplicarEnEspera')->middleware(['can:inventario.apertura.aprobar', 'can:inventario.apertura.aplicar', 'can:inventario.costos.consultar', 'password.confirm'])->name('inventario.existencias.en-espera');
         Route::post('/revertir', 'revertir')->middleware(['can:inventario.apertura.revertir', 'password.confirm'])->name('inventario.existencias.revertir');
+        Route::post('/partidas/{partida}/embarque', 'embarque')->where('partida', '[0-9]{1,18}')
+            ->middleware(['can:inventario.existencias.completar_fecha', 'password.confirm'])->name('inventario.existencias.embarque');
         Route::get('/observaciones', 'observaciones')->middleware('can:inventario.apertura.consultar')->name('inventario.existencias.observaciones');
     });
 

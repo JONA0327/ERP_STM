@@ -5,6 +5,7 @@ namespace App\Actions\Inventario;
 use App\Actions\Acceso\BloqueaAcceso;
 use App\Models\Apertura;
 use App\Models\Auditoria;
+use App\Models\Partida;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -30,7 +31,7 @@ class AplicarApertura
 
         return hash('sha256', json_encode([
             $apertura->id, $apertura->version, $apertura->archivo_sha256, $apertura->fecha_corte->toDateString(),
-            array_map(fn (array $f) => [$f['fila'], $f['estado'], $f['producto_id'], $f['cantidad'], $f['importe'], $f['fecha_aduana']], $porEntrar),
+            array_map(fn (array $f) => [$f['fila'], $f['estado'], $f['producto_id'], $f['cantidad'], $f['importe'], $f['fecha_aduana'], $f['fecha_embarque'], $f['banderas']], $porEntrar),
         ]));
     }
 
@@ -90,6 +91,27 @@ class AplicarApertura
             Auditoria::registrar('apertura.pendientes_aplicados', $apertura, despues: ['partidas' => $creadas, ...$this->archivo($apertura), ...$this->importar->totales($resultado)]);
 
             return $creadas;
+        });
+    }
+
+    /**
+     * Completa la antigüedad que faltaba, sin tocar cantidades ni importes.
+     * Cambiar una fecha ya capturada queda fuera: es una decisión pendiente del negocio.
+     */
+    public function completarEmbarque(User $actor, int $partidaId, string $fecha): void
+    {
+        $this->conAcceso($actor, function (User $actor) use ($partidaId, $fecha) {
+            Gate::forUser($actor)->authorize('inventario.existencias.completar_fecha');
+            $partida = Partida::lockForUpdate()->findOrFail($partidaId);
+            $this->exigir($partida->fecha_embarque === null, 'Esa partida ya tiene fecha de embarque.');
+            $this->exigir($partida->cantidad_disponible > 0, 'Esa partida ya no tiene existencias.');
+            $corte = DB::table('inventario_apertura_filas')
+                ->join('inventario_aperturas', 'inventario_aperturas.id', '=', 'apertura_id')
+                ->where('inventario_apertura_filas.id', $partida->apertura_fila_id)->value('fecha_corte');
+            $this->exigir($corte === null || $fecha <= substr($corte, 0, 10), 'La fecha de embarque no puede pasar de la fecha de corte.');
+
+            $partida->forceFill(['fecha_embarque' => $fecha])->save();
+            Auditoria::registrar('partida.fecha_embarque', $partida, ['fecha_embarque' => null], ['fecha_embarque' => $fecha]);
         });
     }
 
@@ -156,8 +178,9 @@ class AplicarApertura
                 'producto_id' => $fila['producto_id'],
                 'apertura_fila_id' => $fila['fila_id'],
                 'origen' => 'INVENTARIO_INICIAL',
-                'lote' => $texto('lote') ?? sprintf('INI-%s-%05d', str_replace('-', '', $corte), $fila['fila_id']),
+                'lote' => $texto('lote') ?? sprintf('INI-%s-%05d', str_replace('-', '', $corte), $fila['fila']),
                 'pedimento' => $texto('pedimento'),
+                'fecha_embarque' => $fila['fecha_embarque'],
                 'fecha_aduana' => $fila['fecha_aduana'],
                 'anio_aduana' => $fila['anio_aduana'],
                 'factura_folio' => $texto('factura_folio'),
@@ -167,7 +190,7 @@ class AplicarApertura
                 'importe_original_centavos' => $fila['importe'],
                 'importe_disponible_centavos' => $fila['importe'],
                 'costo_unitario_mxn' => $unitario,
-                'costo_origen' => $unitario === null ? null : 'apertura',
+                'costo_origen' => $unitario === null && $fila['importe'] === null ? null : $fila['costo_origen'],
                 'reservada' => in_array(mb_strtolower((string) $datos['reservado']), ['si', 'sí'], true),
                 'created_at' => now(),
                 'updated_at' => now(),

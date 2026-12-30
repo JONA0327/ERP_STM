@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Apertura;
+use App\Models\Partida;
 use App\Models\Producto;
 use App\Models\Role;
 use App\Models\User;
@@ -35,7 +36,7 @@ class AppServiceProvider extends ServiceProvider
         Paginator::useBootstrapFour();
 
         // Nombres estables en la auditoría, aunque se renombren las clases.
-        Relation::enforceMorphMap(['usuario' => User::class, 'rol' => Role::class, 'producto' => Producto::class, 'apertura' => Apertura::class]);
+        Relation::enforceMorphMap(['usuario' => User::class, 'rol' => Role::class, 'producto' => Producto::class, 'apertura' => Apertura::class, 'partida' => Partida::class]);
 
         // Las claves del catálogo las resuelven los roles; lo que no está en él ni tiene Gate se deniega.
         Gate::before(fn (User $user, string $habilidad) => array_key_exists($habilidad, config('permisos'))

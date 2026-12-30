@@ -40,6 +40,7 @@ class ExistenciasController extends Controller
 
         return view('inventario.existencias.carga', [
             'apertura' => $apertura,
+            'historico' => ($resultado[0]['datos']['formato'] ?? null) === 'historico',
             'revision' => $apertura ? $aplicar->huella($apertura, $resultado) : null,
             'marca' => $apertura ? AplicarApertura::marca($apertura) : null,
             'enInventario' => $apertura?->estado === 'aplicado' ? DB::table('inventario_partidas')
@@ -78,17 +79,19 @@ class ExistenciasController extends Controller
             ->when($filtros['q'] !== '', fn ($q) => $q->where(fn ($q) => $q->where('productos.no_parte', 'like', "%{$filtros['q']}%")->orWhere('productos.descripcion', 'like', "%{$filtros['q']}%")))
             ->when($filtros['origen'] !== '', fn ($q) => $q->where('partida.origen', $filtros['origen']))
             ->when($filtros['pendientes'] !== '', fn ($q) => $q->where(fn ($q) => $q->whereNull('partida.fecha_aduana')
+                ->orWhereNull('partida.fecha_embarque')
                 ->orWhere(fn ($q) => $q->where('productos.usa_pedimento', true)->whereNull('partida.pedimento'))
                 // Sin lote en el Excel se le genera uno INI-.
                 ->orWhere(fn ($q) => $q->where('productos.usa_lote', true)->where('partida.lote', 'like', 'INI-________-_____%'))
                 // Sin permiso de costos, el filtro no debe delatar cuáles no tienen.
                 ->when($costos, fn ($q) => $q->orWhereNull('partida.costo_unitario_mxn')->orWhere('partida.costo_unitario_mxn', 0))));
 
-        $total = (clone $partidas)->selectRaw('coalesce(sum(cantidad_disponible), 0) as piezas, coalesce(sum(importe_disponible_centavos), 0) as centavos, coalesce(sum(case when importe_disponible_centavos is null then cantidad_disponible else 0 end), 0) as sin_costo')->first();
+        $total = (clone $partidas)->selectRaw('coalesce(sum(cantidad_disponible), 0) as piezas, coalesce(sum(importe_disponible_centavos), 0) as centavos, coalesce(sum(case when importe_disponible_centavos is null then cantidad_disponible else 0 end), 0) as sin_costo, coalesce(sum(case when costo_origen = \'provisional\' then importe_disponible_centavos else 0 end), 0) as provisional')->first();
 
         $filas = $producto
             ? $partidas
-                ->orderByRaw('partida.fecha_aduana is null')->orderBy('partida.fecha_aduana')->orderBy('partida.id')
+                // Antigüedad PEPS: fecha de embarque; sin ella, al final para revisión.
+                ->orderByRaw('partida.fecha_embarque is null')->orderBy('partida.fecha_embarque')->orderBy('partida.id')
                 ->select('partida.*')
                 // De qué carga salió es información del inventario inicial.
                 ->when($verApertura, fn ($q) => $q
@@ -196,7 +199,7 @@ class ExistenciasController extends Controller
 
                 $writer->addRow($this->renglon([
                     (string) $fila['fila'], $fila['estado'], implode(' ', $detalle),
-                    ...array_map(fn ($campo) => str_replace("\0", '', (string) $fila['datos'][$campo]), array_keys($columnas)),
+                    ...array_map(fn ($campo) => str_replace("\0", '', (string) ($fila['datos'][$campo] ?? '')), array_keys($columnas)),
                 ]));
             }
         });
@@ -229,6 +232,17 @@ class ExistenciasController extends Controller
         $aplicar->revertir($request->user(), $motivo, $this->revision($request));
 
         return to_route('inventario.existencias.carga')->with('estado', 'Apertura revertida: sus existencias quedaron en cero. El historial se conserva.');
+    }
+
+    public function embarque(Request $request, int $partida, AplicarApertura $aplicar): RedirectResponse
+    {
+        $hoy = now(config('app.zona_negocio'))->toDateString();
+        $fecha = $request->validate(['fecha_embarque' => ['required', 'date_format:Y-m-d', 'after_or_equal:1990-01-01', "before_or_equal:$hoy"]], [
+            'fecha_embarque.*' => 'Escribe una fecha de embarque válida, que no sea futura.',
+        ])['fecha_embarque'];
+        $aplicar->completarEmbarque($request->user(), $partida, $fecha);
+
+        return back(fallback: route('inventario.existencias'))->with('estado', 'Fecha de embarque guardada.');
     }
 
     private function revision(Request $request): string

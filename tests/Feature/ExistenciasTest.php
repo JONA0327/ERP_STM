@@ -75,7 +75,7 @@ class ExistenciasTest extends TestCase
 
     private function fila(array $cambios = []): array
     {
-        return [...['no_parte' => 'A-1', 'cantidad' => 2, 'fecha_aduana' => '15/03/2024', 'costo_mxn' => 100.5], ...$cambios];
+        return [...['no_parte' => 'A-1', 'cantidad' => 2, 'fecha_embarque' => '01/03/2024', 'fecha_aduana' => '15/03/2024', 'costo_mxn' => 100.5], ...$cambios];
     }
 
     private function cargar(array $filas, array $datos = [])
@@ -701,12 +701,12 @@ class ExistenciasTest extends TestCase
         ]);
 
         $this->get(self::URL)->assertSeeInOrder(['7', 'piezas', '200.00', '5 piezas sin costo']);
-        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de aduana, lote, costo');
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, fecha de aduana, lote, costo');
         $this->get(self::URL."?producto=$id&origen=COMPRA_DIRECTA")->assertSee('INI-20260131-00099')->assertDontSee('INI-2025-A');
         $this->get(self::URL."?producto=$id&origen=INVENTARIO_INICIAL")->assertSee('INI-2025-A')->assertDontSee('Falta:');
 
         $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
-        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de aduana, lote')->assertDontSee('costo');
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, fecha de aduana, lote')->assertDontSee('costo');
     }
 
     public function test_la_entrada_es_la_tabla_y_la_carga_va_en_otra_pantalla(): void
@@ -721,5 +721,48 @@ class ExistenciasTest extends TestCase
         // Ya sumado, se vuelve a la tabla.
         $this->paso('aplicar')->assertRedirect(self::URL);
         $this->get(self::URL)->assertSee('Pieza A-1')->assertSee('Inventario inicial')->assertDontSee('Cargar Excel');
+    }
+
+    public function test_cambiar_las_banderas_de_un_producto_obliga_a_aprobar_de_nuevo(): void
+    {
+        $this->actingAs(User::factory()->superadmin()->create());
+        $producto = $this->producto('A-1');
+        // Con lote y pedimento capturados la situación del renglón no cambia: aun así se revalida.
+        $this->cargar([$this->fila(['lote' => 'L-1', 'pedimento' => 'P-1'])]);
+        $this->paso('aprobar')->assertSessionHasNoErrors();
+        $producto->update(['usa_pedimento' => true]);
+
+        $this->paso('aplicar')->assertSessionHasErrors('apertura');
+        $this->assertSame(0, DB::table('inventario_partidas')->count());
+    }
+
+    public function test_la_plantilla_anterior_sin_fecha_de_embarque_sigue_cargando_y_avisa(): void
+    {
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->producto('A-1');
+        $anteriores = array_values(array_diff_key(ImportarApertura::COLUMNAS, ['fecha_embarque' => 0]));
+        $archivo = $this->excel([], $anteriores);
+        $writer = new Writer;
+        $writer->openToFile($archivo->getRealPath());
+        $writer->addRow(Row::fromValues($anteriores));
+        $writer->addRow(Row::fromValues(['A-1', 'Pieza', 'Componente', 2]));
+        $writer->close();
+
+        $this->cargar([], ['archivo' => $archivo])->assertSessionHasNoErrors();
+
+        $this->assertSame('pendiente', $this->resultado()[0]['estado']);
+        $this->assertArrayHasKey('fecha_embarque', $this->resultado()[0]['avisos']);
+    }
+
+    public function test_completar_la_fecha_quita_el_pendiente_en_la_carga(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila(['fecha_embarque' => null])]);
+        $this->assertSame(['fecha_embarque'], array_keys($this->resultado()[0]['avisos']));
+
+        app(AplicarApertura::class)->completarEmbarque(auth()->user(), (int) DB::table('inventario_partidas')->value('id'), '2024-03-01');
+
+        $this->assertSame([], $this->resultado()[0]['avisos']);
+        $this->get(self::URL.'/carga')->assertSee('01/03/2024');
     }
 }

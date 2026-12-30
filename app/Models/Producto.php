@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Producto extends Model
 {
+    public const AVISO_TRAZABILIDAD = 'No se pueden cambiar: el producto ya tiene movimientos de inventario.';
+
     public const CATEGORIAS = ['Componente', 'Equipo', 'Accesorio', 'Grupo'];
 
     public const MONEDAS = ['MXN', 'USD', 'EUR'];
@@ -82,6 +85,23 @@ class Producto extends Model
 
     /** Solo visibles con 'inventario.costos.consultar'. */
     public const CAMPOS_COSTO = ['moneda_costo', 'costo_compra', 'costo_compra_mxn'];
+
+    /**
+     * Desde su primer movimiento, UsaLote y UsaPedimento quedan fijos aunque el saldo vuelva a cero.
+     * Cada partida nace con un movimiento y nunca se borra. Al existir facturación, sumar aquí sus renglones.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, int> Id => posición, solo de los que ya quedaron fijos.
+     */
+    public static function conTrazabilidadFija(array $ids): array
+    {
+        return array_flip(DB::table('inventario_partidas')->whereIn('producto_id', $ids)->distinct()->pluck('producto_id')->all());
+    }
+
+    public function trazabilidadFija(): bool
+    {
+        return $this->exists && isset(self::conTrazabilidadFija([$this->id])[$this->id]);
+    }
 
     public function getFillable(): array
     {
