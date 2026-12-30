@@ -41,4 +41,6 @@ La [fase 17](implementaciones/17-consolidacion-inventario.md) registra qué regl
 
 ## Uso por agentes
 
+Consultar también [fase 18, controles de apertura e historial](implementaciones/18-correcciones-consolidacion.md) para las correcciones posteriores a la consolidación y el límite actual de EX6.
+
 La [plantilla de corrección](prompts/corregir-inventario.md) se usa solo cuando el usuario solicita implementar. No incluir en el repositorio facturas, grabaciones, documentos comerciales, datos reales ni credenciales. Usar ejemplos sintéticos en pruebas.

@@ -37,4 +37,7 @@ return [
     ...$submodulo('inventario.costos', 'Inventario', 'costos', ['ver', 'consultar', 'editar']),
     ...$submodulo('inventario.existencias', 'Inventario', 'existencias', ['ver', 'consultar', 'completar_fecha']),
     ...$apertura,
+    ...$submodulo('catalogos.proveedores', 'Catálogos', 'proveedores', ['ver', 'consultar', 'crear', 'editar', 'eliminar']),
+    ...$submodulo('catalogos.clientes', 'Catálogos', 'clientes', ['ver', 'consultar', 'ver_todos', 'crear', 'editar', 'eliminar', 'reasignar']),
+    ...$submodulo('catalogos.agentes', 'Catálogos', 'agentes', ['ver', 'consultar']),
 ];

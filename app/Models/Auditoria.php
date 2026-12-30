@@ -22,7 +22,10 @@ class Auditoria extends Model
         'moneda_costo', 'costo_compra', 'costo_compra_mxn', 'moneda_precio', 'precio_lista',
         // Apertura de inventario.
         'archivo_nombre', 'archivo_sha256', 'archivo_guardado', 'version', 'observaciones', 'fecha_conteo', 'fecha_corte', 'renglones', 'listos', 'pendientes', 'en_espera', 'con_error',
-        'piezas', 'piezas_en_espera', 'importe_centavos', 'estado', 'aplicados', 'aplicados_pendientes', 'partidas', 'fecha_embarque',
+        'piezas', 'piezas_en_espera', 'importe_centavos', 'estado', 'aplicados', 'aplicados_pendientes', 'sin_existencia', 'partidas', 'productos', 'fecha_embarque',
+        // Clientes y proveedores ('nombre' y 'estado' ya están).
+        'alias', 'rfc', 'regimen_fiscal', 'uso_cfdi', 'codigo_postal', 'calle', 'numero_exterior', 'numero_interior',
+        'colonia', 'localidad', 'municipio', 'pais', 'moneda_base', 'agente_id',
     ];
 
     protected $table = 'auditorias';

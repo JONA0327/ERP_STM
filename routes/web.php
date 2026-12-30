@@ -4,6 +4,8 @@ use App\Actions\Acceso\AdministrarUsuarios;
 use App\Http\Controllers\Acceso\AuditoriaController;
 use App\Http\Controllers\Acceso\RolController;
 use App\Http\Controllers\Acceso\UsuarioController;
+use App\Http\Controllers\Catalogos\ClienteController;
+use App\Http\Controllers\Catalogos\ProveedorController;
 use App\Http\Controllers\Inventario\ExistenciasController;
 use App\Http\Controllers\Inventario\ImportacionController;
 use App\Http\Controllers\Inventario\ProductoController;
@@ -36,8 +38,29 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
+    // Catálogos. Las listas conservan la dirección del menú y van antes de las secciones sin construir.
+    Route::controller(ProveedorController::class)->group(function () {
+        Route::get('/seccion/proveedores', 'index')->middleware('can:catalogos.proveedores.ver')->name('catalogos.proveedores');
+        Route::get('/catalogos/proveedores/nuevo', 'create')->middleware('can:catalogos.proveedores.crear')->name('catalogos.proveedores.crear');
+        Route::post('/catalogos/proveedores', 'guardar')->middleware('can:catalogos.proveedores.crear')->name('catalogos.proveedores.guardar');
+        Route::get('/catalogos/proveedores/{proveedor}', 'show')->whereNumber('proveedor')->middleware('can:catalogos.proveedores.consultar')->name('catalogos.proveedores.mostrar');
+        Route::get('/catalogos/proveedores/{proveedor}/editar', 'edit')->whereNumber('proveedor')->middleware('can:catalogos.proveedores.editar')->name('catalogos.proveedores.editar');
+        Route::put('/catalogos/proveedores/{proveedor}', 'guardar')->whereNumber('proveedor')->middleware('can:catalogos.proveedores.editar')->name('catalogos.proveedores.actualizar');
+        Route::delete('/catalogos/proveedores/{proveedor}', 'destroy')->whereNumber('proveedor')->middleware('can:catalogos.proveedores.eliminar')->name('catalogos.proveedores.eliminar');
+    });
+    Route::controller(ClienteController::class)->group(function () {
+        Route::get('/seccion/clientes', 'index')->middleware('can:catalogos.clientes.ver')->name('catalogos.clientes');
+        Route::get('/seccion/agentes', 'agentes')->middleware('can:catalogos.agentes.ver')->name('catalogos.agentes');
+        Route::get('/catalogos/clientes/nuevo', 'create')->middleware('can:catalogos.clientes.crear')->name('catalogos.clientes.crear');
+        Route::post('/catalogos/clientes', 'guardar')->middleware('can:catalogos.clientes.crear')->name('catalogos.clientes.guardar');
+        Route::get('/catalogos/clientes/{cliente}', 'show')->whereNumber('cliente')->middleware('can:catalogos.clientes.consultar')->name('catalogos.clientes.mostrar');
+        Route::get('/catalogos/clientes/{cliente}/editar', 'edit')->whereNumber('cliente')->middleware('can:catalogos.clientes.editar')->name('catalogos.clientes.editar');
+        Route::put('/catalogos/clientes/{cliente}', 'guardar')->whereNumber('cliente')->middleware('can:catalogos.clientes.editar')->name('catalogos.clientes.actualizar');
+        Route::delete('/catalogos/clientes/{cliente}', 'destroy')->whereNumber('cliente')->middleware('can:catalogos.clientes.eliminar')->name('catalogos.clientes.eliminar');
+    });
+
     Route::view('/seccion/{seccion}', 'dashboard')
-        ->whereIn('seccion', ['almacenes', 'proveedores', 'catalogo-productos', 'clientes', 'agentes', 'compras', 'recetas', 'consultar-ensambles'])
+        ->whereIn('seccion', ['almacenes', 'proveedores', 'clientes', 'agentes', 'compras', 'recetas', 'consultar-ensambles'])
         ->middleware('can:superadmin')
         ->name('seccion');
 

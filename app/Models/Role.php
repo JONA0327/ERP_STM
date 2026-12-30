@@ -14,6 +14,9 @@ class Role extends Model
 {
     public const SUPERADMIN = 'superadmin';
 
+    /** Identifica a los agentes de ventas por su nombre: por eso no se renombra ni se elimina. */
+    public const VENDEDOR = 'Vendedor';
+
     protected static function booted(): void
     {
         $proteger = function (Role $rol) {

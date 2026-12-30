@@ -9,7 +9,6 @@
         'almacenes' => ['Almacenes', '<polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>'],
         'catalogos' => ['Catálogos', '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>', [
             'proveedores' => ['Proveedores', '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'],
-            'catalogo-productos' => ['Productos', '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>'],
             'clientes' => ['Clientes', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'],
             'agentes' => ['Agentes', '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/>'],
         ]],
@@ -30,6 +29,10 @@
     $deInventario = array_filter($menu['inventario'][2], fn ($clave) => Gate::allows("inventario.$clave.ver"), ARRAY_FILTER_USE_KEY);
     if (! Gate::allows('superadmin') && $deInventario) {
         $grupos['Menú']['inventario'] = [...array_slice($menu['inventario'], 0, 2), $deInventario];
+    }
+    $deCatalogos = array_filter($menu['catalogos'][2], fn ($clave) => Gate::allows("catalogos.$clave.ver"), ARRAY_FILTER_USE_KEY);
+    if (! Gate::allows('superadmin') && $deCatalogos) {
+        $grupos['Menú']['catalogos'] = [...array_slice($menu['catalogos'], 0, 2), $deCatalogos];
     }
     $permitidas = array_filter($administracion, fn ($clave) => Gate::allows("acceso.$clave.ver"), ARRAY_FILTER_USE_KEY);
     if ($permitidas) {

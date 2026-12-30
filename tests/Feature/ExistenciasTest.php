@@ -452,6 +452,37 @@ class ExistenciasTest extends TestCase
         $this->assertSame([], $this->partidas());
     }
 
+    public function test_control_reversion_desactualizada(): void
+    {
+        $this->producto('A-1');
+        $this->aplicada([$this->fila(), $this->fila(['no_parte' => 'NUEVO'])]);
+        $marca = AplicarApertura::marca(Apertura::sole());
+        $this->producto('NUEVO');
+        $this->paso('aplicar-en-espera')->assertSessionHasNoErrors();
+        $this->paso('revertir', ['motivo' => 'Prueba', 'revision' => $marca])->assertSessionHasErrors('apertura');
+        $this->assertSame('aplicado', Apertura::sole()->estado);
+    }
+
+    public function test_control_exento_e_historial(): void
+    {
+        $id = $this->producto('A-1')->id;
+        $this->aplicada([$this->fila(['fecha_aduana' => null])]);
+        $this->get(self::URL."?producto=$id")->assertDontSee('Falta: fecha de aduana');
+        $this->get(self::URL.'?pendientes=1')->assertDontSee('Pieza A-1');
+        $this->paso('revertir', ['motivo' => 'Corrección'])->assertSessionHasNoErrors();
+        $this->cargar([$this->fila()]);
+        $this->get(self::URL.'/carga')->assertSee('Historial de cargas')->assertSee('Reversión registrada');
+    }
+
+    public function test_control_corte_distinto_requiere_conciliacion(): void
+    {
+        $this->actingAs(User::factory()->superadmin()->create());
+        $this->producto('A-1');
+        $this->cargar([$this->fila()], ['fecha_corte' => '2026-02-01'])->assertSessionHasNoErrors();
+        $this->paso('aprobar')->assertSessionHasErrors('apertura');
+        $this->cargar([$this->fila()], ['fecha_corte' => '2026-01-30'])->assertSessionHasErrors('fecha_corte');
+    }
+
     public function test_lo_que_estaba_en_espera_se_aplica_despues_una_sola_vez(): void
     {
         $this->producto('A-1');
@@ -701,12 +732,12 @@ class ExistenciasTest extends TestCase
         ]);
 
         $this->get(self::URL)->assertSeeInOrder(['7', 'piezas', '200.00', '5 piezas sin costo']);
-        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, fecha de aduana, lote, costo');
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, lote, costo');
         $this->get(self::URL."?producto=$id&origen=COMPRA_DIRECTA")->assertSee('INI-20260131-00099')->assertDontSee('INI-2025-A');
         $this->get(self::URL."?producto=$id&origen=INVENTARIO_INICIAL")->assertSee('INI-2025-A')->assertDontSee('Falta:');
 
         $this->actingAs($this->con('existencias.ver', 'existencias.consultar'));
-        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, fecha de aduana, lote')->assertDontSee('costo');
+        $this->get(self::URL."?producto=$id")->assertSee('Falta: fecha de embarque, lote')->assertDontSee('costo');
     }
 
     public function test_la_entrada_es_la_tabla_y_la_carga_va_en_otra_pantalla(): void

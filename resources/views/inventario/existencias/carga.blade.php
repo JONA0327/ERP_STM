@@ -1,6 +1,7 @@
 @php
     $costos = auth()->user()->can('inventario.costos.consultar');
     $estados = ['error' => ['Error', 'danger'], 'espera' => ['Advertencia', 'warning'], 'pendiente' => ['Pendiente', 'info'], 'lista' => ['Listo', 'success'], 'aplicado' => ['Aplicado', 'primary'], 'revertido' => ['Revertido', 'secondary']];
+    $estados['cero'] = ['Sin existencia', 'secondary'];
     $aplicada = $apertura?->estado === 'aplicado';
     $porEntrar = $aplicada ? $totales['listos'] + $totales['pendientes'] : 0;
     $pesos = fn (int $centavos) => number_format(intdiv($centavos, 100)).'.'.str_pad((string) ($centavos % 100), 2, '0', STR_PAD_LEFT);
@@ -82,7 +83,9 @@
                     @endif
 
                     <div class="d-flex flex-wrap" style="gap: .5rem;">
-                        @if ($apertura->estado === 'borrador')
+                        @if (! $apertura->fecha_conteo->equalTo($apertura->fecha_corte) && in_array($apertura->estado, ['borrador', 'aprobado']))
+                            <p class="alert alert-warning">Conteo y corte distintos. Falta conciliar los movimientos intermedios. Para confirmar la apertura, carga un conteo verificado al corte.</p>
+                        @elseif ($apertura->estado === 'borrador')
                             @if (auth()->user()->can('inventario.apertura.aprobar') && $costos)
                                 @if ($totales['con_error'])
                                     <p>Para aprobar, corrige o quita los renglones con error y vuelve a subir el archivo.</p>
@@ -129,6 +132,9 @@
                         <div><dt>Con datos pendientes</dt><dd>{{ $totales['pendientes'] }}</dd></div>
                         <div><dt>En espera de alta</dt><dd>{{ $totales['en_espera'] }}</dd></div>
                         <div><dt>Con error</dt><dd>{{ $totales['con_error'] }}</dd></div>
+                        @if ($historico)
+                            <div><dt>Sin existencia</dt><dd>{{ $totales['sin_existencia'] }}</dd></div>
+                        @endif
                         <div><dt>Piezas que entrarían</dt><dd>{{ $totales['piezas'] }}</dd></div>
                         <div><dt>Piezas en espera</dt><dd>{{ $totales['piezas_en_espera'] }}</dd></div>
                         @if ($costos)
@@ -189,4 +195,67 @@
             <div class="card"><div class="card-body"><p class="mb-0">Todavía no hay existencias registradas.</p></div></div>
         @endif
     </div>
+    @if ($historial?->isNotEmpty())
+        <section class="card mt-3" id="historial" aria-labelledby="titulo-historial">
+            <div class="card-header"><h2 class="h5 mb-0" id="titulo-historial">Historial de cargas</h2></div>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Eventos de apertura">
+                <table class="table table-hover mb-0">
+                    <caption class="px-3">Cifras de cada evento. Las piezas del borrador son una simulación.</caption>
+                    <thead><tr>
+                        @foreach (['Apertura', 'Fecha y hora', 'Evento', 'Responsable', 'Archivo y corte', 'Partidas', 'Piezas', 'Incidencias'] as $titulo)
+                            <th scope="col">{{ $titulo }}</th>
+                        @endforeach
+                    </tr></thead>
+                    <tbody>
+                    @foreach ($historial as $evento)
+                        @php
+                            $info = $evento->despues;
+                            $nombre = match ($evento->accion) {
+                                'apertura.cargada' => 'Borrador cargado',
+                                'apertura.reemplazada' => 'Archivo reemplazado',
+                                'apertura.aprobada' => 'Aprobación',
+                                'apertura.aplicada' => 'Aplicación',
+                                'apertura.pendientes_aplicados' => 'Pendientes aplicados',
+                                'apertura.revertida' => 'Reversión registrada',
+                                default => $evento->accion,
+                            };
+                        @endphp
+                        <tr>
+                            <th scope="row">#{{ $evento->sujeto_id }} · v{{ $info['version'] ?? '—' }}</th>
+                            <td>{{ $evento->created_at->timezone(config('app.zona_negocio'))->format('d/m/Y H:i') }}</td>
+                            <td>{{ $nombre }}
+                                <details>
+                                    <summary>Detalle</summary>
+                                    @if (isset($info['renglones']))
+                                        <div>Filas del archivo: {{ $info['renglones'] }}</div>
+                                        <div>Sin existencia: {{ $info['sin_existencia'] ?? '—' }}</div>
+                                        <div>Productos del paso: {{ $info['productos'] ?? '—' }}</div>
+                                    @endif
+                                    @if ($costos && isset($info['importe_centavos']))
+                                        <div>Importe registrado: {{ $pesos($info['importe_centavos']) }} MXN</div>
+                                    @endif
+                                    @if ($costos && ($evento->motivo || !empty($info['observaciones'])))
+                                        <div>{{ $evento->motivo ?: $info['observaciones'] }}</div>
+                                    @endif
+                                </details>
+                            </td>
+                            <td>{{ $evento->actor?->name ?? '—' }}</td>
+                            <td>{{ $info['archivo_nombre'] ?? '—' }}<br>{{ $info['fecha_corte'] ?? '—' }}</td>
+                            <td>{{ $info['partidas'] ?? '—' }}</td>
+                            <td>{{ $info['piezas'] ?? '—' }}</td>
+                            <td>
+                                @if (isset($info['con_error']))
+                                    Errores {{ $info['con_error'] }} · En espera {{ $info['en_espera'] }} · Pendientes {{ $info['pendientes'] }}
+                                @else
+                                    —
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            {{ $historial->links() }}
+        </section>
+    @endif
 </x-layouts.dashboard>

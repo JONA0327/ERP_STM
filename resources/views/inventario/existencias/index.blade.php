@@ -96,7 +96,7 @@
                                         // La misma condición del filtro «con datos pendientes».
                                         $faltan = array_keys(array_filter([
                                             'fecha de embarque' => ! $fila->fecha_embarque,
-                                            'fecha de aduana' => ! $fila->fecha_aduana,
+                                            'fecha de aduana' => $producto->usa_pedimento && ! $fila->fecha_aduana,
                                             'pedimento' => $producto->usa_pedimento && ! $fila->pedimento,
                                             'lote' => $producto->usa_lote && preg_match('/^INI-\d{8}-\d{5}/', (string) $fila->lote),
                                             'costo' => $costos && ! (float) $fila->costo_unitario_mxn,

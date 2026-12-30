@@ -32,13 +32,17 @@ class ExistenciasController extends Controller
         $apertura = $request->user()->can('inventario.apertura.consultar') ? Apertura::with('cargadaPor')->latest('id')->first() : null;
         $resultado = $apertura ? $importar->analizar($apertura) : [];
         $ver = $request->query('ver');
-        $ver = in_array($ver, ['error', 'espera', 'pendiente', 'lista', 'aplicado', 'revertido'], true) ? $ver : null;
+        $ver = in_array($ver, ['error', 'cero', 'espera', 'pendiente', 'lista', 'aplicado', 'revertido'], true) ? $ver : null;
         // «Pendiente» incluye lo ya aplicado a lo que aún le faltan datos.
         $filtradas = $ver ? array_values(array_filter($resultado, fn ($fila) => $fila['estado'] === $ver
             || ($ver === 'pendiente' && $fila['estado'] === 'aplicado' && $fila['avisos'] !== []))) : $resultado;
         $pagina = LengthAwarePaginator::resolveCurrentPage();
 
         return view('inventario.existencias.carga', [
+            'historial' => $apertura ? Auditoria::with('actor:id,name')
+                ->where('sujeto_tipo', $apertura->getMorphClass())
+                ->where('accion', 'like', 'apertura.%')
+                ->latest('id')->paginate(12, ['*'], 'eventos')->withQueryString()->fragment('historial') : null,
             'apertura' => $apertura,
             'historico' => ($resultado[0]['datos']['formato'] ?? null) === 'historico',
             'revision' => $apertura ? $aplicar->huella($apertura, $resultado) : null,
@@ -78,7 +82,7 @@ class ExistenciasController extends Controller
             ->when($producto, fn ($q) => $q->where('productos.id', $producto->id))
             ->when($filtros['q'] !== '', fn ($q) => $q->where(fn ($q) => $q->where('productos.no_parte', 'like', "%{$filtros['q']}%")->orWhere('productos.descripcion', 'like', "%{$filtros['q']}%")))
             ->when($filtros['origen'] !== '', fn ($q) => $q->where('partida.origen', $filtros['origen']))
-            ->when($filtros['pendientes'] !== '', fn ($q) => $q->where(fn ($q) => $q->whereNull('partida.fecha_aduana')
+            ->when($filtros['pendientes'] !== '', fn ($q) => $q->where(fn ($q) => $q->where(fn ($q) => $q->where('productos.usa_pedimento', true)->whereNull('partida.fecha_aduana'))
                 ->orWhereNull('partida.fecha_embarque')
                 ->orWhere(fn ($q) => $q->where('productos.usa_pedimento', true)->whereNull('partida.pedimento'))
                 // Sin lote en el Excel se le genera uno INI-.
@@ -137,7 +141,7 @@ class ExistenciasController extends Controller
         $datos = $request->validate([
             'archivo' => ['bail', 'required', 'file', 'extensions:xlsx', 'max:2048'],
             'fecha_conteo' => ['required', 'date_format:Y-m-d', "before_or_equal:$hoy"],
-            'fecha_corte' => ['required', 'date_format:Y-m-d', "before_or_equal:$hoy"],
+            'fecha_corte' => ['required', 'date_format:Y-m-d', 'after_or_equal:fecha_conteo', "before_or_equal:$hoy"],
             'observaciones' => ['nullable', 'string', 'max:500'],
         ], [
             'archivo.required' => 'Elige un archivo.',

@@ -32,6 +32,10 @@ class AdministrarRoles
         $this->enTransaccion($actor, $rol, 'update', function (Role $rol) use ($datos) {
             $antes = $rol->only('nombre', 'descripcion');
 
+            if ($rol->nombre === Role::VENDEDOR && ($datos['nombre'] ?? Role::VENDEDOR) !== Role::VENDEDOR) {
+                throw ValidationException::withMessages(['nombre' => 'El rol Vendedor identifica a los agentes de ventas: no se puede renombrar.']);
+            }
+
             if ($rol->fill($datos)->isDirty()) {
                 $rol->save();
                 Auditoria::registrar('rol.editado', $rol, $antes, $rol->only('nombre', 'descripcion'));

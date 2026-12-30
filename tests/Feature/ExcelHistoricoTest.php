@@ -85,7 +85,8 @@ class ExcelHistoricoTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $filas = AperturaFila::orderBy('fila')->get();
-        $this->assertSame([3, 4, 6], $filas->pluck('fila')->all());
+        $this->assertSame([3, 4, 5, 6], $filas->pluck('fila')->all());
+        $this->get(self::URL.'/carga')->assertViewHas('totales', fn ($t) => $t['sin_existencia'] === 1);
         $this->assertSame(['8', 'nota'], [$filas[0]->datos['importe_eur'], $filas[0]->datos['historico']['R']]);
         $this->get(self::URL.'/carga')->assertSee('Formato histórico')->assertSee('no coincide con cantidad por costo');
 
@@ -107,6 +108,28 @@ class ExcelHistoricoTest extends TestCase
 
         $this->assertSame('provisional', DB::table('inventario_partidas')->value('costo_origen'));
         $this->get(self::URL)->assertSee('200.00 provisionales');
+    }
+
+    public function test_cero_piezas_con_importe_positivo_requiere_conciliar(): void
+    {
+        $this->cargar([['A' => 'A-1', 'K' => 0, 'X' => 40]], ['A' => 'Clave de artículo ', 'B' => 'Descripción']);
+        $this->get(self::URL.'/carga')->assertSee('Importe MXN positivo sin existencias');
+    }
+
+    public function test_control_columnas_de_identificacion(): void
+    {
+        foreach (['A', 'B'] as $columna) {
+            $this->cargar([['A' => 'A-1', 'K' => 2]], [$columna => 'Otro'])->assertSessionHasErrors('archivo');
+        }
+    }
+
+    public function test_control_cantidad_vacia_e_importe_euro(): void
+    {
+        $this->cargar([['A' => 'A-1', 'B' => 'Pieza'], ['A' => 'A-1', 'K' => 2, 'Q' => 'abc'], ['A' => 'A-1', 'K' => 1, 'Q' => '2.12345678901234']]);
+        $this->get(self::URL.'/carga')->assertViewHas('totales', fn ($t) => $t['con_error'] === 2 && $t['piezas'] === '1');
+        $revision = $this->get(self::URL.'/carga')->viewData('revision');
+        $this->withSession(['auth.password_confirmed_at' => time()])
+            ->post(self::URL.'/aprobar', compact('revision'))->assertSessionHasErrors('apertura');
     }
 
     public function test_con_una_columna_fuera_de_sitio_no_se_carga_nada(): void

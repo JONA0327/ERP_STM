@@ -47,7 +47,7 @@ class ImportarApertura
     private const MAX_CENTAVOS = 10_000_000_000_000;
 
     /** Solo visibles con 'inventario.costos.consultar'. */
-    public const COSTOS = ['costo_eur', 'costo_original', 'costo_mxn', 'importe_mxn'];
+    public const COSTOS = ['costo_eur', 'costo_original', 'costo_mxn', 'importe_mxn', 'importe_eur'];
 
     private const REFERENCIA = ['no_parte', 'descripcion', 'categoria'];
 
@@ -112,10 +112,12 @@ class ImportarApertura
                 }
             }
 
-            // Producto de la plantilla sin nada capturado, o contado en cero: no hay existencia que cargar.
+            // En el histórico también conciliamos filas identificadas sin cantidad y saldos cero.
             $capturado = array_filter(array_diff_key($datos, array_flip(self::REFERENCIA)), fn ($valor) => $valor !== null);
-
-            if ($capturado === [] || ($datos['cantidad'] !== null && preg_match('/^0+(\.0+)?$/', $datos['cantidad']))) {
+            if ($capturado === [] && (! $historico || ($datos['no_parte'] === null && $datos['descripcion'] === null))) {
+                continue;
+            }
+            if (! $historico && preg_match('/^0+(\.0+)?$/', (string) $datos['cantidad'])) {
                 continue;
             }
 
@@ -164,6 +166,10 @@ class ImportarApertura
             $errores = $avisos = [];
 
             $historico = ($datos['formato'] ?? null) === 'historico';
+
+            if ($historico && ($datos['importe_eur'] ?? null) !== null && ! preg_match('/^\d+(\.\d+)?$/D', $datos['importe_eur'])) {
+                $errores['importe_eur'] = 'Importe EUR (Q): revisa el número o el resultado de la fórmula.';
+            }
 
             foreach (array_intersect_key($datos, self::COLUMNAS) as $campo => $valor) {
                 if ($valor === self::ILEGIBLE) {
@@ -241,7 +247,7 @@ class ImportarApertura
                 $avisos['costo_mxn'] = 'El costo de apertura es 0: confírmalo.';
             }
 
-            if ($fechaAduana === null && ! isset($errores['fecha_aduana'])) {
+            if ($producto?->usa_pedimento && $fechaAduana === null && ! isset($errores['fecha_aduana'])) {
                 $avisos['fecha_aduana'] = $anio ? 'La fecha de aduana solo tiene el año.' : 'Falta la fecha de aduana.';
             }
 
@@ -274,6 +280,11 @@ class ImportarApertura
                 }
             }
 
+            $sinExistencia = $historico && $cantidad !== null && BigDecimal::of($cantidad)->isZero();
+            if ($sinExistencia && $importe > 0) {
+                $errores['importe_mxn'] = 'Importe MXN positivo sin existencias. Concilia las columnas K y X.';
+            }
+
             return [
                 'fila' => $fila->fila,
                 'fila_id' => $fila->id,
@@ -285,6 +296,7 @@ class ImportarApertura
                     $revertida => 'revertido',
                     $aplicadas->has($fila->id) => 'aplicado',
                     $errores !== [] => 'error',
+                    $sinExistencia => 'cero',
                     $producto === null => 'espera',
                     $avisos !== [] => 'pendiente',
                     default => 'lista',
@@ -299,7 +311,7 @@ class ImportarApertura
                 // W y X no tienen aprobación contable.
                 'costo_origen' => $historico ? 'provisional' : 'apertura',
                 'errores' => $errores,
-                'avisos' => $avisos,
+                'avisos' => $sinExistencia ? [] : $avisos,
             ];
         })->all();
     }
@@ -313,11 +325,13 @@ class ImportarApertura
     {
         $cuenta = array_count_values(array_column($resultado, 'estado'));
         $piezas = $enEspera = BigDecimal::zero();
+        $productos = [];
         $importe = 0;
 
         foreach ($resultado as $fila) {
             if (in_array($fila['estado'], ['lista', 'pendiente'], true)) {
                 $piezas = $piezas->plus($fila['cantidad']);
+                $productos[$fila['producto_id']] = true;
                 $importe += $fila['importe'] ?? 0;
             } elseif ($fila['estado'] === 'espera') {
                 $enEspera = $enEspera->plus($fila['cantidad']);
@@ -326,6 +340,8 @@ class ImportarApertura
 
         return [
             'renglones' => count($resultado),
+            'productos' => count($productos),
+            'sin_existencia' => $cuenta['cero'] ?? 0,
             'listos' => $cuenta['lista'] ?? 0,
             'pendientes' => $cuenta['pendiente'] ?? 0,
             'en_espera' => $cuenta['espera'] ?? 0,
@@ -417,7 +433,11 @@ class ImportarApertura
 
     private function comprobarHistorico(array $encabezados): void
     {
-        $normal = fn (mixed $texto) => mb_strtoupper(Str::squish((string) $texto));
+        $normal = fn (mixed $texto) => Str::ascii(mb_strtoupper(Str::squish((string) $texto)));
+        if (! in_array($normal($encabezados[0] ?? ''), ['CLAVE DE ARTICULO', 'CLAVE DEL ARTICULO', 'CLAVE'], true)
+            || $normal($encabezados[1] ?? '') !== 'DESCRIPCION') {
+            $this->fallar('En INVENTARIO 2026 se espera Clave de artículo en A2 y Descripción en B2.');
+        }
 
         foreach (self::ENCABEZADOS as $campo => $titulo) {
             $posicion = self::POSICIONES[$campo];

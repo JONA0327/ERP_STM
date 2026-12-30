@@ -38,7 +38,7 @@ class AplicarApertura
     /** Para la auditoría: qué archivo y qué versión se movió. */
     private function archivo(Apertura $apertura): array
     {
-        return $apertura->only('archivo_sha256', 'version');
+        return [...$apertura->only('archivo_nombre', 'archivo_sha256', 'version'), 'fecha_corte' => $apertura->fecha_corte->toDateString()];
     }
 
     /** Lo que identifica a una apertura aplicada en la pantalla desde donde se revierte. */
@@ -51,6 +51,7 @@ class AplicarApertura
     {
         $this->sobre($actor, ['inventario.apertura.aprobar', 'inventario.costos.consultar'], function (Apertura $apertura, User $actor) use ($revision) {
             $this->exigir($apertura->estado === 'borrador', 'No hay un borrador por aprobar.');
+            $this->exigirCorteConciliado($apertura);
             $resultado = $this->importar->analizar($apertura);
             $this->exigirLoVisto($apertura, $resultado, $revision);
             $totales = $this->importar->totales($resultado);
@@ -67,6 +68,7 @@ class AplicarApertura
     {
         $this->sobre($actor, ['inventario.apertura.aplicar'], function (Apertura $apertura, User $actor) use ($revision) {
             $this->exigir($apertura->estado === 'aprobado', 'Solo se aplica una apertura aprobada.');
+            $this->exigirCorteConciliado($apertura);
             $resultado = $this->importar->analizar($apertura);
             $this->exigirLoVisto($apertura, $resultado, $revision);
             $this->exigir(hash_equals((string) $apertura->huella_aprobada, $this->huella($apertura, $resultado)),
@@ -88,6 +90,8 @@ class AplicarApertura
             $this->exigirLoVisto($apertura, $resultado, $revision);
             $creadas = $this->entrar($apertura, $actor, $resultado);
             $this->exigir($creadas > 0, 'No hay renglones nuevos que aplicar.');
+            // Invalida confirmaciones de reversión abiertas antes de este ingreso.
+            $apertura->increment('version');
             Auditoria::registrar('apertura.pendientes_aplicados', $apertura, despues: ['partidas' => $creadas, ...$this->archivo($apertura), ...$this->importar->totales($resultado)]);
 
             return $creadas;
@@ -229,6 +233,12 @@ class AplicarApertura
     private function exigirLoVisto(Apertura $apertura, array $resultado, string $revision): void
     {
         $this->exigir(hash_equals($this->huella($apertura, $resultado), $revision), 'Lo que hay cambió desde que abriste la pantalla. Revísalo y vuelve a intentarlo.');
+    }
+
+    private function exigirCorteConciliado(Apertura $apertura): void
+    {
+        $this->exigir($apertura->fecha_conteo->equalTo($apertura->fecha_corte),
+            'Conteo y corte distintos. Falta conciliar los movimientos intermedios. Solo se admite un conteo verificado al corte.');
     }
 
     private function exigir(bool $condicion, string $mensaje): void

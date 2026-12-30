@@ -15,7 +15,7 @@ class RolePolicy
 
     public function delete(User $user, Role $rol): bool
     {
-        return $user->tienePermiso('acceso.roles.eliminar') && $this->gestionable($user, $rol);
+        return $rol->nombre !== Role::VENDEDOR && $user->tienePermiso('acceso.roles.eliminar') && $this->gestionable($user, $rol);
     }
 
     /** Poner o quitar este rol a una cuenta. */

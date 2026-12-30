@@ -27,7 +27,7 @@ class ExampleTest extends TestCase
 
         $admin = User::factory()->superadmin()->create();
         $this->actingAs($admin)->get('/seccion/almacenes')->assertOk()->assertSee('en construcción');
-        foreach (['proveedores', 'catalogo-productos', 'clientes', 'agentes', 'recetas', 'consultar-ensambles'] as $seccion) {
+        foreach (['proveedores', 'clientes', 'agentes', 'recetas', 'consultar-ensambles'] as $seccion) {
             $this->get("/seccion/$seccion")->assertOk()->assertSee('<details  open', false);
         }
         $this->get('/administracion/roles')->assertOk()->assertSee('Roles y Permisos');
